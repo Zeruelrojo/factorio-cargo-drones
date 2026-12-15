@@ -1,4 +1,10 @@
 ---------------------------------------------------------------------------------------------------
+Version: 1.20.1
+Date: 15. 12. 2026
+  Bugfixes:
+    - The channel value field is now always editable once a signal is chosen, and gets the focus right after picking the signal.
+    - "Channel value from circuit" no longer locks the field: the circuit value is used only while the channel signal arrives with a value other than 0, otherwise the written value is used. A label shows when the circuit is setting the value.
+---------------------------------------------------------------------------------------------------
 Version: 1.20.0
 Date: 15. 12. 2026
   Changes:

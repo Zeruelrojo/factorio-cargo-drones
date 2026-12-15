@@ -665,7 +665,8 @@ function mooring_helper.set_channel_circuit(mooring, flag)
     end
 end
 
--- Valor efectivo: el configurado, o el que llega por circuito en la misma señal si está activado
+-- Valor efectivo: si el circuito está activado y la señal del canal llega por los cables (distinta de 0),
+-- manda el circuito; si no, se usa el valor escrito en la ventana. Así el campo siempre se puede editar.
 function mooring_helper.get_channel_value(mooring)
     local signal_id = mooring_helper.get_channel_signal_id(mooring)
 
@@ -674,10 +675,24 @@ function mooring_helper.get_channel_value(mooring)
     end
 
     if mooring_helper.is_channel_circuit(mooring) then
-        return mooring.get_signal(signal_id, defines.wire_connector_id.circuit_red, defines.wire_connector_id.circuit_green)
+        local circuit_value = mooring.get_signal(signal_id, defines.wire_connector_id.circuit_red, defines.wire_connector_id.circuit_green)
+
+        if circuit_value ~= 0 then
+            return circuit_value
+        end
     end
 
     return mooring_helper.get_channel_value_setting(mooring)
+end
+-- true si en este momento el valor lo está fijando el circuito
+function mooring_helper.is_channel_value_from_circuit(mooring)
+    local signal_id = mooring_helper.get_channel_signal_id(mooring)
+
+    if not signal_id or not mooring_helper.is_channel_circuit(mooring) then
+        return false
+    end
+
+    return mooring.get_signal(signal_id, defines.wire_connector_id.circuit_red, defines.wire_connector_id.circuit_green) ~= 0
 end
 
 -- Llave comparable del canal; "" = sin canal
