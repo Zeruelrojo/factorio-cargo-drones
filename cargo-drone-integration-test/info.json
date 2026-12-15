@@ -1,0 +1,11 @@
+{
+  "name": "cargo-drone-integration-test",
+  "version": "1.0.0",
+  "title": "Cargo Drone Integration Test",
+  "author": "zeruelrojo",
+  "factorio_version": "2.1",
+  "dependencies": [
+    "cargo-drone"
+  ],
+  "description": "Pruebas de integración headless para el fork de Cargo Drone (canales e insertadores). No usar en partidas normales: crea superficies de prueba."
+}
