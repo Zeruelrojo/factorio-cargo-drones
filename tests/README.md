@@ -32,12 +32,21 @@ Cada escenario vive en su propia superficie, con amarras, cofres, insertadores y
 | `dron_sin_canal_atiende` | Amarras B 3 y dron sin canal: se entrega, como siempre |
 | `dron_reparto_por_canal` | Parejas A 3 y B 3 con un dron por canal: ambas reciben |
 | `dron_no_bloquea` | Parejas A 3 y B 3 con un solo dron en B 3: B 3 recibe y A 3 no frena la cola |
+| `recarga_su_canal` | Dron A 3 con poco combustible: recarga en la estación A 3 lejana, no en la pública ni en la B 3 cercanas |
+| `recarga_publica_sin_su_canal` | Dron A 3 sin estación A 3: recarga en la pública lejana, no en la B 3 cercana |
+| `recarga_sin_canal_publica` | Dron sin canal: recarga en la pública lejana, no en la A 3 cercana |
+| `recarga_sin_canal_cualquiera` | Dron sin canal y sólo una estación A 3: la usa, para no quedarse varado |
+| `recarga_no_cruza_canal` | Dron A 3 y sólo una estación B 3: no entra en ella |
 
 El canal del dron se fija desde la prueba con la interfaz remota `cargo-drone-channels`.
 
 Contra la 1.20.1 (sin canal por dron) el resultado es 7/12: los cinco escenarios que fijan canal en el dron no
 encuentran la interfaz. Con el filtro del dron anulado quedan 9/12, y sin el salto de pedidos sin dron quedan 11/12
 (`dron_no_bloquea` queda en A3=0 B3=0), lo que confirma que las pruebas detectan cada parte.
+
+Canal en estaciones de recarga (1.22.0): 17/17. Si el dron elige la estación sin mirar el canal (como antes),
+quedan 13/17: fallan los cuatro escenarios que dependen del canal; `recarga_sin_canal_cualquiera` pasa en ambos casos
+porque es el comportamiento de siempre. El aviso de "sin estación" no se puede comprobar: headless no tiene jugadores.
 
 Contra la versión original 1.18.3 el resultado es 3/6 (fallan los dos de aislamiento de canal y el del
 insertador trabado, con 216 s trabado), lo que confirma que las pruebas detectan los problemas.

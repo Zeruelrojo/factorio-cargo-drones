@@ -491,10 +491,137 @@ scenarios.dron_no_bloquea = {
     end,
 }
 
+---------- Canal en estaciones de recarga (1.22.0) ----------
+
+-- Estación de recarga con un cofre de carbón que la alimenta; opcionalmente en un canal
+local function refueler(s, x, y, signal_id, value)
+    local m, chests = mooring_with_chest(s, "refueler", x, y, true)
+
+    chests[1].insert({ name = "coal", count = 200 })
+
+    if signal_id then
+        set_channel(m, signal_id, value)
+    end
+
+    return chests
+end
+
+-- Dron con poco combustible (debajo del umbral de recarga), opcionalmente con canal
+local function hungry_drone(s, x, y, signal_id, value)
+    local d = build(s, "cargo-drone", { x, y })
+
+    d.get_inventory(defines.inventory.fuel).insert({ name = "coal", count = 3 })
+
+    if signal_id then
+        set_drone_channel(d, signal_id, value)
+    end
+
+    return d
+end
+
+local function coal_taken(chests)
+    return 200 - chest_count(chests, "coal")
+end
+
+local function drone_coal(d)
+    if not d.valid then
+        return -1
+    end
+
+    return d.get_inventory(defines.inventory.fuel).get_item_count("coal")
+end
+
+-- El margen de 2 cubre el carbón que un insertador deja en la mano esperando un dron.
+local USED = 5
+local UNTOUCHED = 2
+
+-- Dron en A 3: recarga en la estación A 3 aunque esté lejos, no en la pública ni en la B 3 cercanas
+scenarios.recarga_su_canal = {
+    setup = function(s)
+        local own = refueler(s, 35, 10, SIGNAL_A, 3)
+        local public = refueler(s, 8, -8)
+        local other = refueler(s, 8, 8, SIGNAL_B, 3)
+        local d = hungry_drone(s, 0, 0, SIGNAL_A, 3)
+
+        return { own = own, public = public, other = other, d = d }
+    end,
+    check = function(ctx)
+        local own, public, other = coal_taken(ctx.own), coal_taken(ctx.public), coal_taken(ctx.other)
+        local ok = own > USED and public <= UNTOUCHED and other <= UNTOUCHED
+
+        return ok, "A3=" .. own .. " publica=" .. public .. " B3=" .. other .. " dron=" .. drone_coal(ctx.d)
+    end,
+}
+
+-- Dron en A 3 sin ninguna estación A 3: usa la pública (lejos), nunca la B 3 (cerca)
+scenarios.recarga_publica_sin_su_canal = {
+    setup = function(s)
+        local public = refueler(s, 35, 10)
+        local other = refueler(s, 8, 8, SIGNAL_B, 3)
+        local d = hungry_drone(s, 0, 0, SIGNAL_A, 3)
+
+        return { public = public, other = other, d = d }
+    end,
+    check = function(ctx)
+        local public, other = coal_taken(ctx.public), coal_taken(ctx.other)
+
+        return public > USED and other <= UNTOUCHED, "publica=" .. public .. " B3=" .. other .. " dron=" .. drone_coal(ctx.d)
+    end,
+}
+
+-- Dron sin canal: usa la estación pública (lejos), no la A 3 (cerca), que es de otra flota
+scenarios.recarga_sin_canal_publica = {
+    setup = function(s)
+        local public = refueler(s, 35, 10)
+        local other = refueler(s, 8, 8, SIGNAL_A, 3)
+        local d = hungry_drone(s, 0, 0)
+
+        return { public = public, other = other, d = d }
+    end,
+    check = function(ctx)
+        local public, other = coal_taken(ctx.public), coal_taken(ctx.other)
+
+        return public > USED and other <= UNTOUCHED, "publica=" .. public .. " A3=" .. other .. " dron=" .. drone_coal(ctx.d)
+    end,
+}
+
+-- Dron sin canal y sólo una estación A 3: la usa, para no quedarse varado (como hoy)
+scenarios.recarga_sin_canal_cualquiera = {
+    setup = function(s)
+        local only = refueler(s, 20, 0, SIGNAL_A, 3)
+        local d = hungry_drone(s, 0, 0)
+
+        return { only = only, d = d }
+    end,
+    check = function(ctx)
+        local only = coal_taken(ctx.only)
+
+        return only > USED, "A3=" .. only .. " dron=" .. drone_coal(ctx.d)
+    end,
+}
+
+-- Dron en A 3 y sólo una estación B 3: no entra a la de otro canal (avisa al jugador)
+scenarios.recarga_no_cruza_canal = {
+    setup = function(s)
+        local other = refueler(s, 10, 0, SIGNAL_B, 3)
+        local d = hungry_drone(s, 0, 0, SIGNAL_A, 3)
+
+        return { other = other, d = d }
+    end,
+    check = function(ctx)
+        local other = coal_taken(ctx.other)
+        local coal = drone_coal(ctx.d)
+
+        return other <= UNTOUCHED and coal <= 3, "B3=" .. other .. " dron=" .. coal
+    end,
+}
+
 local order = {
     "sin_canal", "canal_igual", "canal_otro_valor", "canal_aislado", "canal_por_circuito", "insertador_trabado",
     "dron_canal_igual", "dron_canal_distinto", "dron_canal_ignora_sin_canal", "dron_sin_canal_atiende",
     "dron_reparto_por_canal", "dron_no_bloquea",
+    "recarga_su_canal", "recarga_publica_sin_su_canal", "recarga_sin_canal_publica",
+    "recarga_sin_canal_cualquiera", "recarga_no_cruza_canal",
 }
 
 script.on_event(defines.events.on_tick, function(event)

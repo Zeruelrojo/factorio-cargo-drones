@@ -1315,7 +1315,8 @@ local function build_gui_mooring(player_data, mooring, mooring_name, parent)
     player_data.elements.priority_field = priority_field
 
     ---------- Canal logístico (señal + valor) ----------
-    if player_data.entity_type == entity_types.provider or player_data.entity_type == entity_types.requester then
+    if player_data.entity_type == entity_types.provider or player_data.entity_type == entity_types.requester
+        or player_data.entity_type == entity_types.refueler then
         local channel_flow = mooring_flow.add{
             type = "flow",
             direction = "horizontal",
@@ -1855,7 +1856,8 @@ local function build_gui_circuit(player_data, mooring, mooring_name, parent)
     player_data.elements.priority_signal_choose_elem_button = priority_signal_choose_elem_button
 
     ---------- Canales por circuito ----------
-    if player_data.entity_type == entity_types.provider or player_data.entity_type == entity_types.requester then
+    if player_data.entity_type == entity_types.provider or player_data.entity_type == entity_types.requester
+        or player_data.entity_type == entity_types.refueler then
         main_frame.add{
             type = "line",
         }
