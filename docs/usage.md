@@ -97,6 +97,13 @@ Refueler moorings is where drones will head to when they run low on fuel. Once t
 
 If the docked drone has any burnt results in it, it will also wait for those items to be removed before leaving. This is only relevant if burnt results has been enabled in the mod settings.
 
+A Refueler can also have a **Channel** (signal plus value), set in its window like on Providers and Requesters, to keep each fleet refueling in its own zone:
+
+- A drone refuels at Refuelers on its own channel, even when another Refueler is closer. A drone with no channel refuels at Refuelers with no channel.
+- If there is no Refueler of its channel on the surface, a drone with a channel uses Refuelers with no channel. A drone with no channel uses any Refueler when there is none without a channel.
+- A drone with a channel never uses a Refueler of another channel. If it needs fuel and has nowhere to go, an alert is shown.
+- If Refuelers of its group exist but are all at their drone limit, the drone waits for one to free up, as before.
+
 ## <img src="https://raw.githubusercontent.com/Devilhar/factorio-cargo-drones/refs/heads/main/images/depot-icon.png" width="32"> Depot
 
 Depots act as a gathering point for drones with no task. This can be used to reduce delivery times since drones closest to the Provider will be preferred when assigning tasks.

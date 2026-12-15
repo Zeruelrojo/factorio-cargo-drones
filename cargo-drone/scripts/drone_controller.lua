@@ -7,6 +7,7 @@ local th        = require("target_helper")
 local mh        = require("mooring_helper")
 local dt        = require("drone_tasks")
 local rc        = require("requester_cooldown")
+local dch       = require("drone_channel")
 
 local callback_drone_count_changed = function (_surface_index) end
 
@@ -445,14 +446,15 @@ local function send_alert(drone, name, loc_id)
     end
 end
 
-local function get_closest_valid_refueler(mooring_table, entity)
+-- channel_key: nil = cualquier estación; si no, sólo estaciones con esa llave de canal ("" = sin canal)
+local function get_closest_valid_refueler(mooring_table, entity, channel_key)
     local highest_priority = -1
     local closest_entity = nil
     local closest_distance = constants.max_distance
 
     for _, refueler in pairs(mooring_table) do
         if refueler.valid then
-            if not th.is_at_drone_limit(refueler) then
+            if (channel_key == nil or mh.get_channel_key(refueler) == channel_key) and not th.is_at_drone_limit(refueler) then
                 local priority = th.get_priority(refueler)
 
                 if highest_priority <= priority then
@@ -471,6 +473,43 @@ local function get_closest_valid_refueler(mooring_table, entity)
     end
 
     return closest_entity
+end
+
+-- ¿Existe en la superficie alguna estación de recarga válida con esta llave de canal?
+local function has_refueler_with_channel(mooring_table, channel_key)
+    for _, refueler in pairs(mooring_table) do
+        if refueler.valid and mh.get_channel_key(refueler) == channel_key then
+            return true
+        end
+    end
+
+    return false
+end
+
+-- Canal en las estaciones de recarga (1.22.0):
+-- 1. El dron recarga en estaciones de su mismo canal (un dron sin canal, en las estaciones sin canal).
+-- 2. Si en la superficie no existe ninguna estación de su canal, usa las estaciones sin canal.
+-- 3. Un dron sin canal, si no hay ninguna estación sin canal, usa cualquiera (nunca se queda varado).
+-- 4. Un dron con canal nunca entra en estaciones de otro canal; si no tiene a dónde ir, avisa.
+-- Si existen estaciones de su grupo pero todas están llenas, espera a que se libere una, como hoy.
+local function get_refueler_for_drone(mooring_table, drone)
+    local drone_key = dch.get_key(drone)
+
+    if has_refueler_with_channel(mooring_table, drone_key) then
+        return get_closest_valid_refueler(mooring_table, drone, drone_key)
+    end
+
+    if drone_key ~= "" then
+        if has_refueler_with_channel(mooring_table, "") then
+            return get_closest_valid_refueler(mooring_table, drone, "")
+        end
+
+        send_alert(drone, "signal-fuel", "cargo-drone-alerts.no-refueler-for-channel")
+
+        return nil
+    end
+
+    return get_closest_valid_refueler(mooring_table, drone, nil)
 end
 
 local function complete_task(drone, task_id)
@@ -508,7 +547,7 @@ local function check_refuel(drone, state)
         return false
     end
 
-    local refueler = get_closest_valid_refueler(mooring_surface_buffer[mh.mooring_types.refueler], drone)
+    local refueler = get_refueler_for_drone(mooring_surface_buffer[mh.mooring_types.refueler] or {}, drone)
 
     if not refueler then
         return false

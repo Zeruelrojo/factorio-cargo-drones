@@ -1,4 +1,15 @@
 ---------------------------------------------------------------------------------------------------
+Version: 1.22.0
+Date: 15. 12. 2026
+  Features:
+    - Refueler channels: a Refueler mooring can have a channel (signal plus value) in its window, like Providers and Requesters, and its value can come from the circuit network.
+    - A drone refuels at Refuelers on its own channel, even if a Refueler of another group is closer. Drones with no channel refuel at Refuelers with no channel.
+    - If no Refueler of its channel exists on the surface, a drone with a channel uses Refuelers with no channel. A drone with no channel uses any Refueler when there is none without a channel, so it never gets stranded.
+    - A drone with a channel never enters a Refueler of another channel; when it needs fuel and has nowhere to go, an alert is shown.
+    - Refuelers with no channel behave as before, so old saves are not affected.
+  Info:
+    - Contribution by zeruelrojo.
+---------------------------------------------------------------------------------------------------
 Version: 1.21.0
 Date: 15. 12. 2026
   Features:
