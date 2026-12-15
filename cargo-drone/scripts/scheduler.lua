@@ -11,8 +11,11 @@ local dt        = require("drone_tasks")
 local dc        = require("drone_controller")
 local ir	    = require("item_requests")
 local dch       = require("drone_channel")
+local ep        = require("entity_property")
 
 local mooring_scan_interval = 300
+-- Ticks mínimos entre dos cambios de depósito de un mismo dron por cambio de canal (1.23.1).
+local depot_channel_move_cooldown = 300
 
 local reset_state = {}
 -- These values can't change
@@ -349,13 +352,75 @@ local function assign_depot_task()
         return false
     end
 
-    if dt.get_current_drone_task_id(drone) ~= nil then
+    local current_task_id = dt.get_current_drone_task_id(drone)
+    local current_task = current_task_id and dt.get(current_task_id)
+
+    if current_task_id ~= nil and (current_task == nil or current_task.type ~= dt.task_types.depot) then
         return false
     end
 
     local depots = deh.get_depots(drone.surface.index)
 
-    if depots == nil then
+    if depots == nil and current_task == nil then
+        return false
+    end
+
+    depots = depots or {}
+
+    -- Canal en el depósito (1.23.0), las mismas reglas que en las estaciones de recarga:
+    -- 1. El dron se estaciona en depósitos de su canal (un dron sin canal, en los depósitos sin canal).
+    -- 2. Si no existe ningún depósito de su canal, un dron con canal usa los depósitos sin canal.
+    -- 3. Un dron sin canal, si no hay depósitos sin canal, usa cualquiera, como hoy.
+    -- 4. Un dron con canal nunca se estaciona en un depósito de otro canal; si no hay, se queda donde está.
+    local drone_key = dch.get_key(drone)
+    local depot_key = nil
+
+    local function exists_depot_with(key)
+        for _, depot in pairs(depots) do
+            if depot.valid and mh.get_channel_key(depot) == key then
+                return true
+            end
+        end
+
+        return false
+    end
+
+    local no_depot_for_drone = false
+
+    if exists_depot_with(drone_key) then
+        depot_key = drone_key
+    elseif drone_key ~= "" then
+        if exists_depot_with("") then
+            depot_key = ""
+        else
+            no_depot_for_drone = true
+        end
+    end
+
+    -- 1.23.1: un dron ya estacionado se queda mientras su depósito siga en el grupo que le toca.
+    -- Si el canal del dron o del depósito cambió y ya no coincide, deja ese depósito y se va al
+    -- que le corresponde (o se queda libre donde está si no hay ninguno de su grupo).
+    if current_task ~= nil then
+        local current_depot = ep.get_managed_entity(current_task.depot_unit_number)
+
+        if current_depot and current_depot.valid and not no_depot_for_drone
+            and (depot_key == nil or mh.get_channel_key(current_depot) == depot_key) then
+            return false
+        end
+
+        -- Para que un canal que cambia seguido por circuito no lo haga rebotar entre depósitos.
+        local last_move_tick = ep.get_entity_property(drone, "depot_channel_move_tick")
+
+        if last_move_tick and game.tick < last_move_tick + depot_channel_move_cooldown then
+            return false
+        end
+
+        ep.set_entity_property(drone, "depot_channel_move_tick", game.tick)
+        dt.destroy(current_task_id)
+        dc.interrupt_drone(drone)
+    end
+
+    if no_depot_for_drone then
         return false
     end
 
@@ -373,7 +438,7 @@ local function assign_depot_task()
             goto continue
         end
 
-        if not th.is_at_drone_limit(depot) then
+        if (depot_key == nil or mh.get_channel_key(depot) == depot_key) and not th.is_at_drone_limit(depot) then
             local priority = th.get_priority(depot)
 
             if priority >= highest_priority then

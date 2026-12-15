@@ -134,6 +134,15 @@ For Signals:
 
 Note that drones already tasked with going to a depot will not change target if there's a new depot with higher priority.
 
+### Channel
+A Depot can also have a **Channel** (signal plus value), set in its window like on moorings, so each fleet waits inside its own zone:
+
+- An idle drone parks at Depots on its own channel. A drone with no channel parks at Depots with no channel.
+- If there is no Depot of its channel on the surface, a drone with a channel uses Depots with no channel; if there is none either, it stays where it is. A drone with no channel uses any Depot when there is none without a channel.
+- A drone with a channel never parks at a Depot of another channel.
+- If you change the channel of a Depot or of a drone, parked drones whose Depot no longer matches leave it and go to the Depot they belong to (if there is none, they stay idle where they are). A drone moves at most once every 5 seconds for this, so a channel driven by the circuit network cannot make it bounce.
+- A drone on its way to a Refueler that stops matching its channel changes course; a docked drone finishes refueling first.
+
 ## <img src="https://raw.githubusercontent.com/Devilhar/factorio-cargo-drones/refs/heads/main/images/deployer-icon.png" width="32"> Deployer
 
 Deployers can automatically deploy new drones when needed. This is done by inserting drones as items into the deployer, this will automatically prepare the drone. Once the drone is prepared it needs to be fuelled before it will be released, this is done by inserting the fuel into the deployer. When the drone has a full fuel inventory, the deployer can autonomously release it.
