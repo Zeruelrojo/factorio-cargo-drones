@@ -17,6 +17,7 @@ local function get_item_signals(mooring)
 
     local items = {}
     local priority = th.get_priority(mooring)
+    local channel = th.get_channel_mask(mooring)
 
     for _, signal in ipairs(mooring_signals) do
         if signal.count > 0 and signal.signal.type == nil then
@@ -27,6 +28,7 @@ local function get_item_signals(mooring)
             local item_data = {
                 count = signal.count,
                 priority = priority,
+                channel = channel,
                 mooring = mooring
             }
 
@@ -206,7 +208,7 @@ local function get_minimum_item_request_amount(item_name, count, request_mode)
     return count
 end
 
-local function get_closest_provider(root_fb, requester, item_name, item_quality, minimum_amount, item_provider_lookup, heuristic_target_count_cost)
+local function get_closest_provider(root_fb, requester, requester_channel, item_name, item_quality, minimum_amount, item_provider_lookup, heuristic_target_count_cost)
     if not item_provider_lookup[item_name] or not item_provider_lookup[item_name][item_quality] then
         return sf.complete, nil
     end
@@ -222,7 +224,9 @@ local function get_closest_provider(root_fb, requester, item_name, item_quality,
     if sf.iterate(root_fb.providers, nil, root_fb, function(fb, index, item_data)
         local provider = item_data.mooring
 
-        if item_data.count >= minimum_amount and provider.valid and not th.is_at_drone_limit(provider) then
+        if item_data.count >= minimum_amount and provider.valid
+            and th.channels_match(item_data.channel, requester_channel)
+            and not th.is_at_drone_limit(provider) then
             if provider.surface.index == requester.surface.index then
                 if root_fb.highest_priority <= item_data.priority then
                     local cost = util.distance(provider.position, requester.position) + th.get_drone_count(provider) * heuristic_target_count_cost
@@ -365,6 +369,7 @@ function item_requests.add_items_to_requester(mooring, mooring_items, item_moori
 
     local requester_data = {
         priority = th.get_priority(mooring),
+        channel = th.get_channel_mask(mooring),
         requester = mooring
     }
 
@@ -387,6 +392,7 @@ function item_requests.get_next_item_request(frame_buffer, surface_buffer, heuri
             root_fb.step = 1
 
             root_fb.request_mode = mh.get_request_mode(requester)
+            root_fb.channel = requester_data.channel
             root_fb.requester_items = surface_buffer.requester_items[requester]
         end
 
@@ -412,7 +418,7 @@ function item_requests.get_next_item_request(frame_buffer, surface_buffer, heuri
                         fb.minimum_amount = get_minimum_item_request_amount(item_name, item_data.count, root_fb.request_mode)
                     end
 
-                    if sf.call(fb, get_closest_provider, requester, item_name, item_quality, fb.minimum_amount, surface_buffer.item_provider_lookup, heuristic_target_count_cost) then
+                    if sf.call(fb, get_closest_provider, requester, root_fb.channel, item_name, item_quality, fb.minimum_amount, surface_buffer.item_provider_lookup, heuristic_target_count_cost) then
                         return sf.status, sf.ret_val
                     end
 
@@ -468,11 +474,15 @@ function item_requests.assign_to_request_with_items(surface_buffer, drone)
     end
 
     local selected_requester = nil
+    -- Canal del proveedor donde se cargó la mercancía; nil si se desconoce (carga manual)
+    local cargo_channel = ep.get_entity_property(drone, "cargo_channel")
 
     for _, item_data in ipairs(sb.item_requester_lookup[first_item.name][first_item.quality]) do
         local requester = item_data.mooring
 
-        if requester.valid and not th.is_at_drone_limit(requester) then
+        if requester.valid
+            and (cargo_channel == nil or th.channels_match(item_data.channel, cargo_channel))
+            and not th.is_at_drone_limit(requester) then
             if requester_has_item_requests(items, sb.requester_items[requester]) then
                 selected_requester = requester
             end
@@ -552,6 +562,7 @@ function item_requests.assign_item_request(surface_buffer, drone, item_request)
     end
 
 	transfer_items_in_buffer(surface_buffer, item_request.provider, item_request.requester, items_to_fetch)
+	ep.set_entity_property(drone, "cargo_channel", th.get_channel_mask(item_request.provider))
 	dt.assign_cargo(drone, item_request.provider, item_request.requester, items_to_fetch, inventory_filters)
 end
 
