@@ -1,4 +1,14 @@
 ---------------------------------------------------------------------------------------------------
+Version: 1.19.0
+Date: 15. 12. 2026
+  Features:
+    - Logistic channels: Provider and Requester moorings can be assigned to one or more channels (1-32). Drones only deliver between moorings that share a channel. Set them in the mooring window ("1, 3", "2-4" or "*") or by circuit with the N signal as a bitmask. Existing moorings stay on channel 1, so old saves behave as before.
+    - Drones idling with leftover cargo only go to Requesters on the channel the cargo was loaded from.
+  Bugfixes:
+    - Fixed inserters getting stuck holding an item when a drone undocks after its cargo was satisfied. Held items are now returned to the source chest (or finished into the departing drone). Inserters already stuck in old saves are released when the next drone docks. Can be disabled in the map settings.
+  Info:
+    - Contribution by zeruelrojo.
+---------------------------------------------------------------------------------------------------
 Version: 1.18.3
 Date: 12. 11. 2026
   Changes:

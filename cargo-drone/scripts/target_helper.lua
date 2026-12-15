@@ -8,6 +8,11 @@ local fh        = require("filter_helper")
 local signal_id_drone_limit     = { type = "virtual", name = "signal-L", quality = "normal" }
 local signal_id_priority        = { type = "virtual", name = "signal-P", quality = "normal" }
 local signal_id_drone_count     = { type = "virtual", name = "signal-C", quality = "normal" }
+-- Señal de entrada para fijar los canales logísticos por circuito (máscara de bits)
+local signal_id_channel         = { type = "virtual", name = "signal-N", quality = "normal" }
+
+-- Canal por defecto: todo lo existente vive en el canal 1, así el comportamiento previo no cambia
+local default_channel_mask      = 1
 
 local section_index = {
     settings                        = 1,
@@ -27,6 +32,8 @@ local setting_names = {
     priority_circuit_signal_id      = "priority_circuit_signal_id",
     drone_count_circuit             = "drone_count_circuit",
     drone_count_signal_id           = "drone_count_signal_id",
+    channel_mask                    = "channel_mask",
+    channel_circuit                 = "channel_circuit",
 }
 local settings_filters = {
     [setting_names.drone_limit]                     = "signal-A",
@@ -37,6 +44,9 @@ local settings_filters = {
     [setting_names.priority_circuit_signal_id]      = "signal-F",
     [setting_names.drone_count_circuit]             = "signal-G",
     [setting_names.drone_count_signal_id]           = "signal-H",
+    -- signal-K y signal-N no los usa mooring_helper (I, J, L, M, O) ni target_helper (A-H)
+    [setting_names.channel_mask]                    = "signal-K",
+    [setting_names.channel_circuit]                 = "signal-N",
 }
 
 local function get_settings_section(target)
@@ -508,6 +518,128 @@ function target_helper.is_at_drone_limit(target)
     local target_count = get_drone_count(target)
 
     return target_count >= drone_limit
+end
+
+---------- Canales logísticos ----------
+-- Un canal es un bit de una máscara de 32 bits (como las redes de LTN).
+-- Un proveedor y un solicitante sólo se emparejan si comparten al menos un bit.
+-- Una máscara 0 o ausente se interpreta como el canal por defecto (1).
+
+local function normalize_channel_mask(mask)
+    if mask == nil or mask == 0 then
+        return default_channel_mask
+    end
+
+    return mask
+end
+
+function target_helper.get_channel_signal_id()
+    return signal_id_channel
+end
+
+function target_helper.get_channel_mask_value(target)
+    return normalize_channel_mask(get_settings_value(target, setting_names.channel_mask))
+end
+function target_helper.set_channel_mask_value(target, mask)
+    if mask == nil or mask == default_channel_mask then
+        set_settings_value(target, setting_names.channel_mask, nil)
+    else
+        set_settings_value(target, setting_names.channel_mask, mask)
+    end
+end
+
+function target_helper.is_channel_circuit(target)
+    return get_settings_value(target, setting_names.channel_circuit) ~= nil
+end
+function target_helper.set_channel_circuit(target, flag)
+    if flag then
+        set_settings_value(target, setting_names.channel_circuit, 0)
+    else
+        set_settings_value(target, setting_names.channel_circuit, nil)
+    end
+end
+
+function target_helper.get_channel_mask(target)
+    if not target_helper.is_channel_circuit(target) then
+        return target_helper.get_channel_mask_value(target)
+    end
+
+    local mask = target.get_signal(signal_id_channel, defines.wire_connector_id.circuit_red, defines.wire_connector_id.circuit_green)
+
+    return normalize_channel_mask(mask)
+end
+
+function target_helper.channels_match(mask_a, mask_b)
+    return bit32.band(normalize_channel_mask(mask_a), normalize_channel_mask(mask_b)) ~= 0
+end
+
+-- Texto legible "1, 3, 5" para la interfaz
+function target_helper.describe_channel_mask(mask)
+    mask = normalize_channel_mask(mask)
+
+    if bit32.band(mask, 0xFFFFFFFF) == 0xFFFFFFFF then
+        return "*"
+    end
+
+    local channels = {}
+
+    for bit = 0, 31 do
+        if bit32.btest(mask, bit32.lshift(1, bit)) then
+            table.insert(channels, tostring(bit + 1))
+        end
+    end
+
+    return table.concat(channels, ", ")
+end
+
+-- Convierte "1, 3, 5-7" o "*" en una máscara. Devuelve nil si el texto no es válido.
+function target_helper.parse_channel_list(text)
+    if text == nil then
+        return nil
+    end
+
+    text = text:gsub("%s", "")
+
+    if text == "" then
+        return nil
+    end
+
+    if text == "*" then
+        return -1
+    end
+
+    local mask = 0
+
+    for part in text:gmatch("[^,]+") do
+        local first, last = part:match("^(%d+)%-(%d+)$")
+
+        if first == nil then
+            first = part:match("^(%d+)$")
+            last = first
+        end
+
+        first = tonumber(first)
+        last = tonumber(last)
+
+        if first == nil or last == nil or first < 1 or last > 32 or first > last then
+            return nil
+        end
+
+        for channel = first, last do
+            mask = bit32.bor(mask, bit32.lshift(1, channel - 1))
+        end
+    end
+
+    if mask == 0 then
+        return nil
+    end
+
+    -- Los valores de circuito son enteros de 32 bits con signo
+    if mask >= 0x80000000 then
+        mask = mask - 0x100000000
+    end
+
+    return mask
 end
 
 return target_helper

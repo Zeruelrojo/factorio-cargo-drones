@@ -35,6 +35,23 @@ For Signals:
 
 Note that drones already tasked with going to a mooring will not change target if there's a new mooring with higher priority.
 
+### Channels
+Provider and Requester moorings can be split into separate logistic channels, so that several independent networks can share the same surface without mixing items.
+
+A drone only picks up from a Provider for a Requester when both moorings share at least one channel. Channels are numbered 1 to 32 and every mooring starts on channel 1, so nothing changes until you assign other channels.
+
+In the mooring window, write the channels in the **Channels** field:
+- `2` for a single channel
+- `1, 3` for several channels
+- `2-4` for a range
+- `*` for every channel (useful for a shared provider, e.g. a main bus)
+
+For Signals:
+- Enable **Set channels** in the circuit settings and send the [virtual-signal=signal-N] signal as a bitmask: bit 1 is channel 1, bit 2 is channel 2, and so on. `5` means channels 1 and 3, `-1` means all channels
+- A value of 0, or no signal, means channel 1
+
+Drones that are idle with leftover cargo only deliver it to Requesters on the channel the cargo was loaded from.
+
 ### Inventory targeting
 You can set which inventory each tile of the mooring should target. This is primarily intended for removing burnt results, but can be used to add or remove fuel or burnt results from drones at any mooring.
 
@@ -60,6 +77,11 @@ This can be used to stop multiple drones being assigned tasks to pickup single i
 |Stack |All requests are for full stacks only. Note that requests are rounded up, so if the Requester has a signal for 101 Iron plates, it will try to request 200 Iron plates|
 |Fuzzy |Sets the minimum to either a stack or the exact amount requested, whichever is smaller|
 |Full  |Sets the minimum to a drone's inventory capacity. Note that requests are not rounded up, no request will be made until there's a request big enough to fill up a drone's inventory.|
+
+### Stuck inserters
+When a drone undocks, inserters that were still swinging an item towards it used to keep that item in their hand. If the next drone carried a different cargo, the inserter could never drop it and the mooring was blocked.
+
+Now, when a drone undocks, items still held by inserters dropping into the mooring are returned to the chest they were taken from (or, if that is not possible, finished into the departing drone). Inserters already stuck in older saves are released when the next drone docks. This can be turned off with the map setting *Release inserters stuck at moorings*.
 
 ## <img src="https://raw.githubusercontent.com/Devilhar/factorio-cargo-drones/refs/heads/main/images/refueler-mooring-icon.png" width="32"> Refueler mooring
 

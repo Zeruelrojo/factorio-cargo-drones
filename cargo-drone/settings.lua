@@ -68,6 +68,13 @@ data:extend{
         order = "c-mooring-b",
     },
     {
+        type = "bool-setting",
+        name = "cargo-drone-release-inserter-hands",
+        setting_type = "runtime-global",
+        default_value = true,
+        order = "c-mooring-d",
+    },
+    {
         type = "int-setting",
         name = "cargo-drone-stuck-at-refueler-seconds-alert",
         setting_type = "runtime-global",

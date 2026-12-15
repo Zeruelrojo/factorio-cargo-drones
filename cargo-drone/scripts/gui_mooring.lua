@@ -178,6 +178,46 @@ local observers = {
         end
     },
 
+    is_channel_circuit = {
+        get = function(player_data)
+            if not player_data.elements.channel_field then
+                return
+            end
+
+            return th.is_channel_circuit(player_data.entity)
+        end,
+        updated = function(player_data, data)
+            if not player_data.elements.channel_field then
+                return
+            end
+
+            player_data.elements.channel_field.enabled = not data
+
+            if player_data.elements.channel_circuit_checkbox and player_data.elements.channel_circuit_checkbox.valid then
+                player_data.elements.channel_circuit_checkbox.state = data
+            end
+        end
+    },
+    get_channel_mask = {
+        get = function(player_data)
+            if not player_data.elements.channel_field then
+                return
+            end
+
+            return th.get_channel_mask(player_data.entity)
+        end,
+        updated = function(player_data, data)
+            if not player_data.elements.channel_field then
+                return
+            end
+
+            -- No reescribir lo que el jugador está tecleando si ya equivale a la máscara actual
+            if th.parse_channel_list(player_data.elements.channel_field.text) ~= data then
+                player_data.elements.channel_field.text = th.describe_channel_mask(data)
+            end
+        end
+    },
+
     get_request_mode = {
         get = function(player_data)
             if player_data.entity_type ~= entity_types.requester then
@@ -881,6 +921,23 @@ local callbacks = {
         update_gui(player_data)
     end,
 
+    [gui_prefix .. "channel-textfield"] = function(player_data, event)
+        local mask = th.parse_channel_list(player_data.elements.channel_field.text)
+
+        if mask == nil then
+            return
+        end
+
+        th.set_channel_mask_value(player_data.entity, mask)
+
+        update_gui(player_data)
+    end,
+    [gui_prefix .. "set-channel-checkbox"] = function(player_data, event)
+        th.set_channel_circuit(player_data.entity, player_data.elements.channel_circuit_checkbox.state)
+
+        update_gui(player_data)
+    end,
+
     [gui_prefix .. "request-mode-drop-down"] = function(player_data, event)
         local index = player_data.elements.request_mode_drop_down.selected_index
 
@@ -1204,6 +1261,42 @@ local function build_gui_mooring(player_data, mooring, mooring_name, parent)
 
     player_data.elements.priority_slider = priority_slider
     player_data.elements.priority_field = priority_field
+
+    ---------- Canales logísticos ----------
+    if is_entity_type_mooring(player_data.entity_type) and player_data.entity_type ~= entity_types.refueler then
+        local channel_flow = mooring_flow.add{
+            type = "flow",
+            direction = "horizontal",
+        }
+
+        channel_flow.style.vertical_align = "center"
+        channel_flow.style.horizontal_spacing = 8
+        channel_flow.style.bottom_margin = 8
+
+        channel_flow.add{
+            type = "label",
+            caption = { "cargo-drone-gui-mooring.channels" },
+            tooltip = { "cargo-drone-gui-mooring.channels-tooltip" },
+        }
+
+        local channel_filler = channel_flow.add{
+            type = "empty-widget",
+        }
+
+        channel_filler.style.horizontally_stretchable = true
+
+        local channel_field = channel_flow.add{
+            type = "textfield",
+            name = gui_prefix .. "channel-textfield",
+            text = th.describe_channel_mask(th.get_channel_mask(mooring)),
+            tooltip = { "cargo-drone-gui-mooring.channels-tooltip" },
+        }
+
+        channel_field.style.maximal_width = 120
+        channel_field.enabled = not th.is_channel_circuit(mooring)
+
+        player_data.elements.channel_field = channel_field
+    end
 
     ---------- Request mode ----------
     if player_data.entity_type == entity_types.requester then
@@ -1682,6 +1775,29 @@ local function build_gui_circuit(player_data, mooring, mooring_name, parent)
     player_data.elements.priority_circuit_checkbox = priority_circuit_checkbox
     player_data.elements.priority_signal_label = priority_signal_label
     player_data.elements.priority_signal_choose_elem_button = priority_signal_choose_elem_button
+
+    ---------- Canales por circuito ----------
+    if player_data.entity_type == entity_types.provider or player_data.entity_type == entity_types.requester then
+        main_frame.add{
+            type = "line",
+        }
+
+        local channel_circuit_checkbox = main_frame.add{
+            type = "checkbox",
+            name = gui_prefix .. "set-channel-checkbox",
+            caption = { "cargo-drone-gui-mooring-control-behavior-modes.set-channels" },
+            tooltip = { "cargo-drone-gui-mooring-control-behavior-modes.set-channels-description" },
+            style = "subheader_caption_checkbox",
+            state = th.is_channel_circuit(mooring)
+        }
+
+        channel_circuit_checkbox.style.top_margin = 4
+        channel_circuit_checkbox.style.bottom_margin = 4
+        channel_circuit_checkbox.style.left_margin = 12
+        channel_circuit_checkbox.style.right_margin = 12
+
+        player_data.elements.channel_circuit_checkbox = channel_circuit_checkbox
+    end
 
     ---------- Read requests ----------
 
