@@ -504,7 +504,7 @@ local function refueler(s, x, y, signal_id, value)
         set_channel(m, signal_id, value)
     end
 
-    return chests
+    return chests, m
 end
 
 -- Dron con poco combustible (debajo del umbral de recarga), opcionalmente con canal
@@ -734,6 +734,170 @@ scenarios.deposito_no_cruza_canal = {
     end,
 }
 
+---------- Cambio de canal con drones ya estacionados o en camino (1.23.1) ----------
+
+local SWITCH_TICK = 60 * 60   -- al minuto de juego, ya estacionado
+
+local SIGNAL_C = { type = "virtual", name = "signal-C", quality = "normal" }
+
+-- Dron A 3 estacionado en el depósito A 3; luego ese depósito pasa a C 7 y el otro a A 3:
+-- se despega y se va al nuevo depósito A 3 (el error que vio Oswaldo en la 1.23.0)
+scenarios.deposito_cambia_canal_deposito = {
+    setup = function(s)
+        local x = depot(s, 20, 0, SIGNAL_A, 3)
+        local y = depot(s, -40, 30, SIGNAL_B, 3)
+        local d = drone(s, 0, 0)
+
+        set_drone_channel(d, SIGNAL_A, 3)
+
+        return { d = d, x = x, y = y, phase = 1 }
+    end,
+    monitor = function(ctx)
+        if ctx.phase == 1 and game.tick >= SWITCH_TICK then
+            ctx.phase = 2
+            ctx.before = dist(ctx.d, ctx.x)
+            set_channel(ctx.x, SIGNAL_C, 7, 7)
+            set_channel(ctx.y, SIGNAL_A, 3, 7)
+        end
+    end,
+    check = function(ctx)
+        local ok = (ctx.before or 99) <= PARKED and dist(ctx.d, ctx.y) <= PARKED
+
+        return ok, "antes_X=" .. tostring(ctx.before) .. " " .. parked_report(ctx.d, { X = ctx.x, Y = ctx.y })
+    end,
+}
+
+-- Dron A 3 estacionado en el depósito A 3; luego el dron pasa a B 3: se va al depósito B 3
+scenarios.deposito_cambia_canal_dron = {
+    setup = function(s)
+        local x = depot(s, 20, 0, SIGNAL_A, 3)
+        local y = depot(s, -40, 30, SIGNAL_B, 3)
+        local d = drone(s, 0, 0)
+
+        set_drone_channel(d, SIGNAL_A, 3)
+
+        return { d = d, x = x, y = y, phase = 1 }
+    end,
+    monitor = function(ctx)
+        if ctx.phase == 1 and game.tick >= SWITCH_TICK then
+            ctx.phase = 2
+            ctx.before = dist(ctx.d, ctx.x)
+            set_drone_channel(ctx.d, SIGNAL_B, 3)
+        end
+    end,
+    check = function(ctx)
+        local ok = (ctx.before or 99) <= PARKED and dist(ctx.d, ctx.y) <= PARKED
+
+        return ok, "antes_X=" .. tostring(ctx.before) .. " " .. parked_report(ctx.d, { X = ctx.x, Y = ctx.y })
+    end,
+}
+
+-- Dron A 3 estacionado en el depósito A 3, que pasa a B 3: como ya no hay depósito A 3,
+-- se va al público
+scenarios.deposito_cambio_a_publico = {
+    setup = function(s)
+        local x = depot(s, 20, 0, SIGNAL_A, 3)
+        local y = depot(s, -40, 30)
+        local d = drone(s, 0, 0)
+
+        set_drone_channel(d, SIGNAL_A, 3)
+
+        return { d = d, x = x, y = y, phase = 1 }
+    end,
+    monitor = function(ctx)
+        if ctx.phase == 1 and game.tick >= SWITCH_TICK then
+            ctx.phase = 2
+            ctx.before = dist(ctx.d, ctx.x)
+            set_channel(ctx.x, SIGNAL_B, 3, 7)
+        end
+    end,
+    check = function(ctx)
+        local ok = (ctx.before or 99) <= PARKED and dist(ctx.d, ctx.y) <= PARKED
+
+        return ok, "antes_X=" .. tostring(ctx.before) .. " " .. parked_report(ctx.d, { X = ctx.x, publico = ctx.y })
+    end,
+}
+
+-- Dron A 3 estacionado en el único depósito, A 3, que pasa a B 3: queda libre (no sigue
+-- asignado a un depósito de otro canal) y, cuando aparece un depósito A 3, se va a él
+scenarios.deposito_cambio_sin_destino = {
+    setup = function(s)
+        local x = depot(s, 20, 0, SIGNAL_A, 3)
+        local d = drone(s, 0, 0)
+
+        set_drone_channel(d, SIGNAL_A, 3)
+
+        return { d = d, x = x, phase = 1 }
+    end,
+    monitor = function(ctx, s)
+        if ctx.phase == 1 and game.tick >= SWITCH_TICK then
+            ctx.phase = 2
+            ctx.before = dist(ctx.d, ctx.x)
+            set_channel(ctx.x, SIGNAL_B, 3, 7)
+        elseif ctx.phase == 2 and game.tick >= SWITCH_TICK * 2 then
+            ctx.phase = 3
+            ctx.y = depot(s, -40, 30, SIGNAL_A, 3)
+        end
+    end,
+    check = function(ctx)
+        local ok = (ctx.before or 99) <= PARKED and ctx.y ~= nil and dist(ctx.d, ctx.y) <= PARKED
+
+        return ok, "antes_X=" .. tostring(ctx.before) .. " " .. parked_report(ctx.d, { X = ctx.x, Y = ctx.y or ctx.x })
+    end,
+}
+
+-- Dron A 3 estacionado en un depósito A 3: si aparece otro depósito A 3 más cerca y vacío,
+-- no se mueve (sólo cambia de depósito cuando el canal deja de coincidir)
+scenarios.deposito_estacionado_se_queda = {
+    setup = function(s)
+        local x = depot(s, 30, 0, SIGNAL_A, 3)
+        local d = drone(s, 0, 0)
+
+        set_drone_channel(d, SIGNAL_A, 3)
+
+        return { d = d, x = x, phase = 1 }
+    end,
+    monitor = function(ctx, s)
+        if ctx.phase == 1 and game.tick >= SWITCH_TICK then
+            ctx.phase = 2
+            ctx.before = dist(ctx.d, ctx.x)
+            ctx.y = depot(s, -10, 30, SIGNAL_A, 3)
+        end
+    end,
+    check = function(ctx)
+        local ok = (ctx.before or 99) <= PARKED and dist(ctx.d, ctx.x) <= PARKED
+
+        return ok, "antes_X=" .. tostring(ctx.before) .. " " .. parked_report(ctx.d, { X = ctx.x, Y = ctx.y or ctx.x })
+    end,
+}
+
+-- Dron A 3 en camino a recargar en la estación A 3; a medio camino esa estación pasa a B 5 y la
+-- otra a A 3: cambia de rumbo y recarga en la nueva A 3
+scenarios.recarga_cambia_canal = {
+    setup = function(s)
+        local x, xm = refueler(s, 60, 0, SIGNAL_A, 3)
+        local y, ym = refueler(s, -60, 0, SIGNAL_B, 5)
+        local d = hungry_drone(s, 0, 0, SIGNAL_A, 3)
+
+        return { d = d, x = x, y = y, xm = xm, ym = ym, phase = 1 }
+    end,
+    monitor = function(ctx)
+        if ctx.phase == 1 and ctx.d.valid and ctx.d.position.x > 4 then
+            ctx.phase = 2
+            ctx.switch_x = math.floor(ctx.d.position.x)
+
+            set_channel(ctx.xm, SIGNAL_B, 5)
+            set_channel(ctx.ym, SIGNAL_A, 3)
+        end
+    end,
+    check = function(ctx)
+        local x, y = coal_taken(ctx.x), coal_taken(ctx.y)
+        local ok = ctx.switch_x ~= nil and y > USED and x <= UNTOUCHED
+
+        return ok, "cambio_en_x=" .. tostring(ctx.switch_x) .. " X=" .. x .. " Y=" .. y .. " dron=" .. drone_coal(ctx.d)
+    end,
+}
+
 local order = {
     "sin_canal", "canal_igual", "canal_otro_valor", "canal_aislado", "canal_por_circuito", "insertador_trabado",
     "dron_canal_igual", "dron_canal_distinto", "dron_canal_ignora_sin_canal", "dron_sin_canal_atiende",
@@ -742,6 +906,8 @@ local order = {
     "recarga_sin_canal_cualquiera", "recarga_no_cruza_canal",
     "deposito_su_canal", "deposito_publico_sin_su_canal", "deposito_sin_canal_publico",
     "deposito_sin_canal_cualquiera", "deposito_no_cruza_canal",
+    "deposito_cambia_canal_deposito", "deposito_cambia_canal_dron", "deposito_cambio_a_publico",
+    "deposito_cambio_sin_destino", "deposito_estacionado_se_queda", "recarga_cambia_canal",
 }
 
 script.on_event(defines.events.on_tick, function(event)

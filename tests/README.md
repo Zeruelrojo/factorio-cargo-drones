@@ -42,6 +42,12 @@ Cada escenario vive en su propia superficie, con amarras, cofres, insertadores y
 | `deposito_sin_canal_publico` | Dron libre sin canal: usa el depósito público lejano, no el A 3 cercano |
 | `deposito_sin_canal_cualquiera` | Dron libre sin canal y sólo un depósito A 3: lo usa, como hoy |
 | `deposito_no_cruza_canal` | Dron libre en A 3 y sólo un depósito B 3: se queda donde está |
+| `deposito_cambia_canal_deposito` | Dron A 3 estacionado; su depósito pasa a C 7 y el otro a A 3: se va al nuevo A 3 |
+| `deposito_cambia_canal_dron` | Dron A 3 estacionado que pasa a B 3: se va al depósito B 3 |
+| `deposito_cambio_a_publico` | Dron A 3 estacionado; su depósito pasa a B 3: se va al público |
+| `deposito_cambio_sin_destino` | Dron A 3 estacionado en el único depósito, que pasa a B 3: queda libre y va al A 3 que aparece después |
+| `deposito_estacionado_se_queda` | Dron A 3 estacionado: no se mueve si aparece otro depósito A 3 más cerca |
+| `recarga_cambia_canal` | Dron A 3 en camino a recargar; su estación pasa a B 5 y la otra a A 3: cambia de rumbo |
 
 El canal del dron se fija desde la prueba con la interfaz remota `cargo-drone-channels`.
 
@@ -60,3 +66,7 @@ Contra la versión original 1.18.3 el resultado es 3/6 (fallan los dos de aislam
 insertador trabado, con 216 s trabado), lo que confirma que las pruebas detectan los problemas.
 
 No se puede probar la ventana (GUI) en headless: no hay jugadores.
+
+Con la 1.23.0 y las pruebas de la 1.23.1 quedan 23/28: fallan los cinco escenarios de cambio de canal
+(el error que se reportó: los drones estacionados no se despegan). `deposito_estacionado_se_queda` pasa
+en ambas versiones porque cuida que la corrección no haga mover drones sin necesidad.

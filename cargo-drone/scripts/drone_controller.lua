@@ -492,24 +492,53 @@ end
 -- 3. Un dron sin canal, si no hay ninguna estación sin canal, usa cualquiera (nunca se queda varado).
 -- 4. Un dron con canal nunca entra en estaciones de otro canal; si no tiene a dónde ir, avisa.
 -- Si existen estaciones de su grupo pero todas están llenas, espera a que se libere una, como hoy.
-local function get_refueler_for_drone(mooring_table, drone)
+-- Grupo de estaciones que le toca a un dron: la llave del canal, nil (cualquiera) o false (ninguna).
+local function get_refueler_group_key(mooring_table, drone)
     local drone_key = dch.get_key(drone)
 
     if has_refueler_with_channel(mooring_table, drone_key) then
-        return get_closest_valid_refueler(mooring_table, drone, drone_key)
+        return drone_key
     end
 
     if drone_key ~= "" then
         if has_refueler_with_channel(mooring_table, "") then
-            return get_closest_valid_refueler(mooring_table, drone, "")
+            return ""
         end
 
+        return false
+    end
+
+    return nil
+end
+
+local function get_refueler_for_drone(mooring_table, drone)
+    local group_key = get_refueler_group_key(mooring_table, drone)
+
+    if group_key == false then
         send_alert(drone, "signal-fuel", "cargo-drone-alerts.no-refueler-for-channel")
 
         return nil
     end
 
-    return get_closest_valid_refueler(mooring_table, drone, nil)
+    return get_closest_valid_refueler(mooring_table, drone, group_key)
+end
+
+-- 1.23.1: si el canal del dron o de la estación cambió mientras el dron iba a recargar,
+-- la estación ya no le corresponde (un dron que ya está acoplado termina de recargar).
+local function refueler_still_fits(drone, refueler)
+    local mooring_surface_buffer = storage.mooring_controller.surfaces[drone.surface.index]
+
+    if not mooring_surface_buffer then
+        return true
+    end
+
+    local group_key = get_refueler_group_key(mooring_surface_buffer[mh.mooring_types.refueler] or {}, drone)
+
+    if group_key == nil then
+        return true
+    end
+
+    return group_key ~= false and mh.get_channel_key(refueler) == group_key
 end
 
 local function complete_task(drone, task_id)
@@ -721,6 +750,18 @@ local function perform_task_refuel(drone, state, task, game_tick)
         storage.invalid_entity_detected = true
 
         return true
+    end
+
+    if ep.get_entity_property(drone, "docked_mooring") ~= refueler then
+        local last_check = ep.get_entity_property(drone, "refueler_channel_check_tick")
+
+        if not last_check or game_tick >= last_check + 60 then
+            ep.set_entity_property(drone, "refueler_channel_check_tick", game_tick)
+
+            if not refueler_still_fits(drone, refueler) then
+                return true
+            end
+        end
     end
 
     drone_goto_and_dock_with_mooring(drone, state, refueler)

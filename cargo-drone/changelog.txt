@@ -1,4 +1,13 @@
 ---------------------------------------------------------------------------------------------------
+Version: 1.23.1
+Date: 15. 12. 2026
+  Bugfixes:
+    - Changing the channel of a Depot or of a drone now moves drones that are already parked: a parked drone whose Depot no longer matches its channel leaves it and goes to the Depot it belongs to, with the usual order (priority, fewest drones, closest). If there is none, it stays idle where it is.
+    - A drone that keeps its channel and stays in a matching Depot does not move, and a drone changes Depot at most once every 5 seconds because of a channel change, so a channel set by the circuit network cannot make it bounce between Depots.
+    - A drone on its way to refuel changes course when the Refueler stops matching its channel. A drone that is already docked finishes refueling first.
+  Info:
+    - Contribution by zeruelrojo.
+---------------------------------------------------------------------------------------------------
 Version: 1.23.0
 Date: 15. 12. 2026
   Features:

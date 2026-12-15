@@ -140,7 +140,8 @@ A Depot can also have a **Channel** (signal plus value), set in its window like 
 - An idle drone parks at Depots on its own channel. A drone with no channel parks at Depots with no channel.
 - If there is no Depot of its channel on the surface, a drone with a channel uses Depots with no channel; if there is none either, it stays where it is. A drone with no channel uses any Depot when there is none without a channel.
 - A drone with a channel never parks at a Depot of another channel.
-- Drones already parked do not move if you change a channel; the new channel applies the next time they become idle.
+- If you change the channel of a Depot or of a drone, parked drones whose Depot no longer matches leave it and go to the Depot they belong to (if there is none, they stay idle where they are). A drone moves at most once every 5 seconds for this, so a channel driven by the circuit network cannot make it bounce.
+- A drone on its way to a Refueler that stops matching its channel changes course; a docked drone finishes refueling first.
 
 ## <img src="https://raw.githubusercontent.com/Devilhar/factorio-cargo-drones/refs/heads/main/images/deployer-icon.png" width="32"> Deployer
 
