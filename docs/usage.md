@@ -35,20 +35,18 @@ For Signals:
 
 Note that drones already tasked with going to a mooring will not change target if there's a new mooring with higher priority.
 
-### Channels
+### Channel
 Provider and Requester moorings can be split into separate logistic channels, so that several independent networks can share the same surface without mixing items.
 
-A drone only picks up from a Provider for a Requester when both moorings share at least one channel. Channels are numbered 1 to 32 and every mooring starts on channel 1, so nothing changes until you assign other channels.
+A channel works like a radio frequency: it is a **signal plus a value**. In the mooring window, pick any signal in the **Channel** row and write a number next to it, for example [virtual-signal=signal-A] `3`. There is no limit on how many channels you can have.
 
-In the mooring window, write the channels in the **Channels** field:
-- `2` for a single channel
-- `1, 3` for several channels
-- `2-4` for a range
-- `*` for every channel (useful for a shared provider, e.g. a main bus)
+A drone only picks up from a Provider for a Requester when both moorings are on exactly the same channel: same signal and same value. `A 3` and `A 4` are different channels, and so are `A 3` and `B 3`.
+
+Moorings with no signal selected are on the default channel, so existing setups keep working as before until you assign channels.
 
 For Signals:
-- Enable **Set channels** in the circuit settings and send the [virtual-signal=signal-N] signal as a bitmask: bit 1 is channel 1, bit 2 is channel 2, and so on. `5` means channels 1 and 3, `-1` means all channels
-- A value of 0, or no signal, means channel 1
+- Enable **Set channel value** in the circuit settings to take the value from the circuit network: the mooring reads the channel signal you picked and uses its value. The signal itself is always chosen in the mooring window
+- Virtual signals are recommended for channels, since item signals sent to a mooring are also read as provided or requested items
 
 Drones that are idle with leftover cargo only deliver it to Requesters on the channel the cargo was loaded from.
 

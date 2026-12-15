@@ -17,7 +17,7 @@ local function get_item_signals(mooring)
 
     local items = {}
     local priority = th.get_priority(mooring)
-    local channel = th.get_channel_mask(mooring)
+    local channel = mh.get_channel_key(mooring)
 
     for _, signal in ipairs(mooring_signals) do
         if signal.count > 0 and signal.signal.type == nil then
@@ -225,7 +225,7 @@ local function get_closest_provider(root_fb, requester, requester_channel, item_
         local provider = item_data.mooring
 
         if item_data.count >= minimum_amount and provider.valid
-            and th.channels_match(item_data.channel, requester_channel)
+            and mh.channels_match(item_data.channel, requester_channel)
             and not th.is_at_drone_limit(provider) then
             if provider.surface.index == requester.surface.index then
                 if root_fb.highest_priority <= item_data.priority then
@@ -369,7 +369,7 @@ function item_requests.add_items_to_requester(mooring, mooring_items, item_moori
 
     local requester_data = {
         priority = th.get_priority(mooring),
-        channel = th.get_channel_mask(mooring),
+        channel = mh.get_channel_key(mooring),
         requester = mooring
     }
 
@@ -481,7 +481,7 @@ function item_requests.assign_to_request_with_items(surface_buffer, drone)
         local requester = item_data.mooring
 
         if requester.valid
-            and (cargo_channel == nil or th.channels_match(item_data.channel, cargo_channel))
+            and (cargo_channel == nil or mh.channels_match(item_data.channel, cargo_channel))
             and not th.is_at_drone_limit(requester) then
             if requester_has_item_requests(items, sb.requester_items[requester]) then
                 selected_requester = requester
@@ -562,7 +562,7 @@ function item_requests.assign_item_request(surface_buffer, drone, item_request)
     end
 
 	transfer_items_in_buffer(surface_buffer, item_request.provider, item_request.requester, items_to_fetch)
-	ep.set_entity_property(drone, "cargo_channel", th.get_channel_mask(item_request.provider))
+	ep.set_entity_property(drone, "cargo_channel", mh.get_channel_key(item_request.provider))
 	dt.assign_cargo(drone, item_request.provider, item_request.requester, items_to_fetch, inventory_filters)
 end
 
