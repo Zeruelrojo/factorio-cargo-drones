@@ -1,4 +1,11 @@
 ---------------------------------------------------------------------------------------------------
+Version: 1.20.0
+Date: 15. 12. 2026
+  Changes:
+    - Logistic channels are now a signal plus a value, like a radio frequency (for example signal A with value 3), instead of a fixed list of 32 channels. Pick the signal and write the value in the mooring window; the value can also come from the circuit network. Moorings with no signal stay on the default channel.
+  Info:
+    - Contribution by zeruelrojo.
+---------------------------------------------------------------------------------------------------
 Version: 1.19.0
 Date: 15. 12. 2026
   Features:
