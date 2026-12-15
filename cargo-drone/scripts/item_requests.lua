@@ -7,6 +7,7 @@ local ep        = require("entity_property")
 local th        = require("target_helper")
 local mh        = require("mooring_helper")
 local dt        = require("drone_tasks")
+local dch       = require("drone_channel")
 
 local function get_item_signals(mooring)
     local mooring_signals = mooring.get_signals(defines.wire_connector_id.circuit_red, defines.wire_connector_id.circuit_green)
@@ -376,7 +377,9 @@ function item_requests.add_items_to_requester(mooring, mooring_items, item_moori
     insert_priority(sorted_requesters, requester_data)
 end
 
-function item_requests.get_next_item_request(frame_buffer, surface_buffer, heuristic_target_count_cost)
+-- idle_drones: drones libres que pueden tomar el pedido; un solicitante cuyo canal no atiende
+-- ninguno de ellos se salta, para no bloquear a los demás canales.
+function item_requests.get_next_item_request(frame_buffer, surface_buffer, heuristic_target_count_cost, idle_drones)
     if sf.iterate(surface_buffer.sorted_requesters, nil, frame_buffer, function(root_fb, requester_key, requester_data)
         local requester = requester_data.requester
 
@@ -386,6 +389,10 @@ function item_requests.get_next_item_request(frame_buffer, surface_buffer, heuri
 
         if root_fb.step == nil then
             if th.is_at_drone_limit(requester) then
+                return sf.continue_and_yield
+            end
+
+            if not dch.any_serves(idle_drones, requester_data.channel) then
                 return sf.continue_and_yield
             end
 
@@ -440,6 +447,7 @@ function item_requests.get_next_item_request(frame_buffer, surface_buffer, heuri
                 request.requester = requester
                 request.provider = fb.provider
                 request.items = sf.ret_val
+                request.channel = root_fb.channel
 
                 return sf.complete, request
             end) then
@@ -476,12 +484,15 @@ function item_requests.assign_to_request_with_items(surface_buffer, drone)
     local selected_requester = nil
     -- Canal del proveedor donde se cargó la mercancía; nil si se desconoce (carga manual)
     local cargo_channel = ep.get_entity_property(drone, "cargo_channel")
+    -- Canal propio del dron (afinidad de ruta); "" = atiende cualquiera
+    local drone_key = dch.get_key(drone)
 
     for _, item_data in ipairs(sb.item_requester_lookup[first_item.name][first_item.quality]) do
         local requester = item_data.mooring
 
         if requester.valid
             and (cargo_channel == nil or mh.channels_match(item_data.channel, cargo_channel))
+            and dch.serves_key(drone_key, item_data.channel)
             and not th.is_at_drone_limit(requester) then
             if requester_has_item_requests(items, sb.requester_items[requester]) then
                 selected_requester = requester
