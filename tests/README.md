@@ -37,6 +37,11 @@ Cada escenario vive en su propia superficie, con amarras, cofres, insertadores y
 | `recarga_sin_canal_publica` | Dron sin canal: recarga en la pública lejana, no en la A 3 cercana |
 | `recarga_sin_canal_cualquiera` | Dron sin canal y sólo una estación A 3: la usa, para no quedarse varado |
 | `recarga_no_cruza_canal` | Dron A 3 y sólo una estación B 3: no entra en ella |
+| `deposito_su_canal` | Dron libre en A 3: se estaciona en el depósito A 3 lejano, no en el público ni en el B 3 cercanos |
+| `deposito_publico_sin_su_canal` | Dron libre en A 3 sin depósito A 3: usa el público lejano, no el B 3 cercano |
+| `deposito_sin_canal_publico` | Dron libre sin canal: usa el depósito público lejano, no el A 3 cercano |
+| `deposito_sin_canal_cualquiera` | Dron libre sin canal y sólo un depósito A 3: lo usa, como hoy |
+| `deposito_no_cruza_canal` | Dron libre en A 3 y sólo un depósito B 3: se queda donde está |
 
 El canal del dron se fija desde la prueba con la interfaz remota `cargo-drone-channels`.
 
@@ -47,6 +52,9 @@ encuentran la interfaz. Con el filtro del dron anulado quedan 9/12, y sin el sal
 Canal en estaciones de recarga (1.22.0): 17/17. Si el dron elige la estación sin mirar el canal (como antes),
 quedan 13/17: fallan los cuatro escenarios que dependen del canal; `recarga_sin_canal_cualquiera` pasa en ambos casos
 porque es el comportamiento de siempre. El aviso de "sin estación" no se puede comprobar: headless no tiene jugadores.
+
+Canal en el depósito (1.23.0): 22/22. Si el depósito se elige sin mirar el canal (como antes), quedan 18/22:
+fallan los cuatro escenarios que dependen del canal; `deposito_sin_canal_cualquiera` pasa en ambos casos.
 
 Contra la versión original 1.18.3 el resultado es 3/6 (fallan los dos de aislamiento de canal y el del
 insertador trabado, con 216 s trabado), lo que confirma que las pruebas detectan los problemas.

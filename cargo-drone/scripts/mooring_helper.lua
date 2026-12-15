@@ -594,6 +594,19 @@ end
 
 local no_channel_key = ""
 
+-- El depósito (1.23.0) usa las mismas funciones de canal; su combinador tiene 6 secciones,
+-- así que su canal va en la sección 7 en lugar de la 10 de las amarras.
+local depot_entity_name = "cargo-drone-depot-constant-combinator"
+local depot_channel_section_index = 7
+
+local function get_channel_section_index(entity)
+    if entity.name == depot_entity_name or (entity.name == "entity-ghost" and entity.ghost_name == depot_entity_name) then
+        return depot_channel_section_index
+    end
+
+    return section_index.channel
+end
+
 local function get_channel_section(mooring, create)
     local cb = mooring.get_control_behavior()
 
@@ -601,18 +614,20 @@ local function get_channel_section(mooring, create)
         return nil
     end
 
-    -- Amarras construidas antes de esta versión tienen 9 secciones; se agrega la 10 al configurarla
-    if cb.sections_count < section_index.channel then
+    local channel_index = get_channel_section_index(mooring)
+
+    -- Amarras construidas antes de esta versión tienen 9 secciones (y los depósitos 6); se agrega al configurarla
+    if cb.sections_count < channel_index then
         if not create then
             return nil
         end
 
-        while cb.sections_count < section_index.channel do
+        while cb.sections_count < channel_index do
             cb.add_section()
         end
     end
 
-    local section = cb.get_section(section_index.channel)
+    local section = cb.get_section(channel_index)
 
     if create then
         section.active = false

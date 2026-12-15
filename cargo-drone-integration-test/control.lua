@@ -57,14 +57,15 @@ end
 
 -- Escribe el canal (señal + valor) en la sección 10 del combinador de la amarra,
 -- el mismo formato que guarda la ventana del mod.
-local function set_channel(mooring, signal_id, value)
+local function set_channel(mooring, signal_id, value, section_index)
     local cb = mooring.get_control_behavior()
+    local index = section_index or 10
 
-    while cb.sections_count < 10 do
+    while cb.sections_count < index do
         cb.add_section()
     end
 
-    local section = cb.get_section(10)
+    local section = cb.get_section(index)
 
     section.active = false
     section.filters = { { value = signal_id, min = value } }
@@ -616,12 +617,131 @@ scenarios.recarga_no_cruza_canal = {
     end,
 }
 
+---------- Canal en el depósito (1.23.0) ----------
+
+-- Depósito, opcionalmente en un canal (sección 7 de su combinador)
+local function depot(s, x, y, signal_id, value)
+    local d = build(s, "cargo-drone-depot-constant-combinator", { x + 0.5, y + 0.5 })
+
+    if signal_id then
+        set_channel(d, signal_id, value, 7)
+    end
+
+    return d
+end
+
+-- Un dron estacionado queda entre 7 y 15 casillas de su depósito
+local PARKED = 17
+
+local function dist(a, b)
+    local dx, dy = a.position.x - b.position.x, a.position.y - b.position.y
+
+    return math.floor(math.sqrt(dx * dx + dy * dy))
+end
+
+local function parked_report(d, depots)
+    local parts = {}
+
+    for name, dep in pairs(depots) do
+        table.insert(parts, name .. "=" .. dist(d, dep))
+    end
+
+    table.sort(parts)
+
+    return table.concat(parts, " ")
+end
+
+-- Dron libre en A 3: se estaciona en el depósito A 3 lejano, no en el público ni en el B 3 cercanos
+scenarios.deposito_su_canal = {
+    setup = function(s)
+        local own = depot(s, 50, 30, SIGNAL_A, 3)
+        local public = depot(s, -20, 0)
+        local other = depot(s, 20, 0, SIGNAL_B, 3)
+        local d = drone(s, 0, 0)
+
+        set_drone_channel(d, SIGNAL_A, 3)
+
+        return { d = d, own = own, public = public, other = other }
+    end,
+    check = function(ctx)
+        local report = parked_report(ctx.d, { A3 = ctx.own, publico = ctx.public, B3 = ctx.other })
+
+        return dist(ctx.d, ctx.own) <= PARKED, report
+    end,
+}
+
+-- Dron libre en A 3 sin depósito A 3: usa el público lejano, nunca el B 3 cercano
+scenarios.deposito_publico_sin_su_canal = {
+    setup = function(s)
+        local public = depot(s, 50, 30)
+        local other = depot(s, 20, 0, SIGNAL_B, 3)
+        local d = drone(s, 0, 0)
+
+        set_drone_channel(d, SIGNAL_A, 3)
+
+        return { d = d, public = public, other = other }
+    end,
+    check = function(ctx)
+        local report = parked_report(ctx.d, { publico = ctx.public, B3 = ctx.other })
+
+        return dist(ctx.d, ctx.public) <= PARKED, report
+    end,
+}
+
+-- Dron libre sin canal: usa el depósito público lejano, no el A 3 cercano
+scenarios.deposito_sin_canal_publico = {
+    setup = function(s)
+        local public = depot(s, 50, 30)
+        local other = depot(s, 20, 0, SIGNAL_A, 3)
+        local d = drone(s, 0, 0)
+
+        return { d = d, public = public, other = other }
+    end,
+    check = function(ctx)
+        local report = parked_report(ctx.d, { publico = ctx.public, A3 = ctx.other })
+
+        return dist(ctx.d, ctx.public) <= PARKED, report
+    end,
+}
+
+-- Dron libre sin canal y sólo un depósito A 3: lo usa, como hoy
+scenarios.deposito_sin_canal_cualquiera = {
+    setup = function(s)
+        local only = depot(s, 40, 0, SIGNAL_A, 3)
+        local d = drone(s, 0, 0)
+
+        return { d = d, only = only }
+    end,
+    check = function(ctx)
+        return dist(ctx.d, ctx.only) <= PARKED, parked_report(ctx.d, { A3 = ctx.only })
+    end,
+}
+
+-- Dron libre en A 3 y sólo un depósito B 3: no se estaciona en él, se queda donde está
+scenarios.deposito_no_cruza_canal = {
+    setup = function(s)
+        local other = depot(s, 40, 0, SIGNAL_B, 3)
+        local d = drone(s, 0, 0)
+
+        set_drone_channel(d, SIGNAL_A, 3)
+
+        return { d = d, other = other }
+    end,
+    check = function(ctx)
+        local moved = math.floor(math.sqrt(ctx.d.position.x ^ 2 + ctx.d.position.y ^ 2))
+
+        return dist(ctx.d, ctx.other) > PARKED and moved <= 2, parked_report(ctx.d, { B3 = ctx.other }) .. " movido=" .. moved
+    end,
+}
+
 local order = {
     "sin_canal", "canal_igual", "canal_otro_valor", "canal_aislado", "canal_por_circuito", "insertador_trabado",
     "dron_canal_igual", "dron_canal_distinto", "dron_canal_ignora_sin_canal", "dron_sin_canal_atiende",
     "dron_reparto_por_canal", "dron_no_bloquea",
     "recarga_su_canal", "recarga_publica_sin_su_canal", "recarga_sin_canal_publica",
     "recarga_sin_canal_cualquiera", "recarga_no_cruza_canal",
+    "deposito_su_canal", "deposito_publico_sin_su_canal", "deposito_sin_canal_publico",
+    "deposito_sin_canal_cualquiera", "deposito_no_cruza_canal",
 }
 
 script.on_event(defines.events.on_tick, function(event)

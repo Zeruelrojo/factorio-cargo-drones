@@ -359,6 +359,34 @@ local function assign_depot_task()
         return false
     end
 
+    -- Canal en el depósito (1.23.0), las mismas reglas que en las estaciones de recarga:
+    -- 1. El dron se estaciona en depósitos de su canal (un dron sin canal, en los depósitos sin canal).
+    -- 2. Si no existe ningún depósito de su canal, un dron con canal usa los depósitos sin canal.
+    -- 3. Un dron sin canal, si no hay depósitos sin canal, usa cualquiera, como hoy.
+    -- 4. Un dron con canal nunca se estaciona en un depósito de otro canal; si no hay, se queda donde está.
+    local drone_key = dch.get_key(drone)
+    local depot_key = nil
+
+    local function exists_depot_with(key)
+        for _, depot in pairs(depots) do
+            if depot.valid and mh.get_channel_key(depot) == key then
+                return true
+            end
+        end
+
+        return false
+    end
+
+    if exists_depot_with(drone_key) then
+        depot_key = drone_key
+    elseif drone_key ~= "" then
+        if not exists_depot_with("") then
+            return false
+        end
+
+        depot_key = ""
+    end
+
     local highest_priority = -1
     local closest_depot = nil
     local closest_distance = constants.max_distance
@@ -373,7 +401,7 @@ local function assign_depot_task()
             goto continue
         end
 
-        if not th.is_at_drone_limit(depot) then
+        if (depot_key == nil or mh.get_channel_key(depot) == depot_key) and not th.is_at_drone_limit(depot) then
             local priority = th.get_priority(depot)
 
             if priority >= highest_priority then

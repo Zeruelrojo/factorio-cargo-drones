@@ -1,4 +1,14 @@
 ---------------------------------------------------------------------------------------------------
+Version: 1.23.0
+Date: 15. 12. 2026
+  Features:
+    - Depot channels: a Depot can have a channel (signal plus value) in its window, like moorings, and its value can come from the circuit network.
+    - Idle drones park at Depots on their own channel, so each fleet waits inside its zone. Drones with no channel park at Depots with no channel.
+    - If no Depot of its channel exists on the surface, a drone with a channel uses Depots with no channel; if there is none either, it stays where it is. A drone with no channel uses any Depot when there is none without a channel.
+    - Depots with no channel behave as before, so old saves are not affected. Copying settings between Depots copies the channel too.
+  Info:
+    - Contribution by zeruelrojo.
+---------------------------------------------------------------------------------------------------
 Version: 1.22.0
 Date: 15. 12. 2026
   Features:

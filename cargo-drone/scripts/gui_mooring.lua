@@ -1316,7 +1316,7 @@ local function build_gui_mooring(player_data, mooring, mooring_name, parent)
 
     ---------- Canal logístico (señal + valor) ----------
     if player_data.entity_type == entity_types.provider or player_data.entity_type == entity_types.requester
-        or player_data.entity_type == entity_types.refueler then
+        or player_data.entity_type == entity_types.refueler or player_data.entity_type == entity_types.depot then
         local channel_flow = mooring_flow.add{
             type = "flow",
             direction = "horizontal",
@@ -1857,7 +1857,7 @@ local function build_gui_circuit(player_data, mooring, mooring_name, parent)
 
     ---------- Canales por circuito ----------
     if player_data.entity_type == entity_types.provider or player_data.entity_type == entity_types.requester
-        or player_data.entity_type == entity_types.refueler then
+        or player_data.entity_type == entity_types.refueler or player_data.entity_type == entity_types.depot then
         main_frame.add{
             type = "line",
         }
