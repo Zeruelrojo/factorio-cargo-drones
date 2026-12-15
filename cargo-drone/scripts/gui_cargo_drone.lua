@@ -15,6 +15,29 @@ local minimap_name = gui_prefix .. "mooring-minimap"
 -- Nombres propios para no chocar con los de la ventana de la amarra
 local channel_signal_name = gui_prefix .. "drone-channel-signal"
 local channel_value_name = gui_prefix .. "drone-channel-value"
+local channel_toggle_name = gui_prefix .. "drone-channel-toggle"
+local channel_border_name = gui_prefix .. "drone-channel-border"
+local channel_default_sprite = "virtual-signal/signal-C"
+
+-- Botón compacto del encabezado: muestra la señal y el valor del canal aunque la fila esté plegada
+local function refresh_channel_toggle(button, drone)
+    if not button or not button.valid then
+        return
+    end
+
+    local signal_id = dch.get_signal_id(drone)
+    local sprite = dch.sprite_path(signal_id)
+
+    if sprite and helpers.is_valid_sprite_path(sprite) then
+        button.sprite = sprite
+        button.number = dch.get_value(drone)
+        button.tooltip = { "cargo-drone-gui-cargo-drone.channel-toggle-set", sprite, tostring(dch.get_value(drone)) }
+    else
+        button.sprite = channel_default_sprite
+        button.number = nil
+        button.tooltip = { "cargo-drone-gui-cargo-drone.channel-toggle-none" }
+    end
+end
 
 local function update_gui(player, drone)
     local main_frame = player.gui.relative[gui_targets_name][gui_prefix .. "main-frame"]
@@ -113,6 +136,8 @@ local gui_cargo_drone = {}
 
 function gui_cargo_drone.create_player_storage()
     storage.gui_cargo_drone = storage.gui_cargo_drone or {}
+    -- Por jugador: true si dejó desplegada la fila del canal del dron (plegada por defecto)
+    storage.gui_cargo_drone_channel_open = storage.gui_cargo_drone_channel_open or {}
 end
 
 function gui_cargo_drone.tick()
@@ -146,6 +171,10 @@ end
 
 function gui_cargo_drone.on_player_removed(event)
     storage.gui_cargo_drone[event.player_index] = nil
+
+    if storage.gui_cargo_drone_channel_open then
+        storage.gui_cargo_drone_channel_open[event.player_index] = nil
+    end
 end
 
 function gui_cargo_drone.on_gui_opened(event)
@@ -197,6 +226,15 @@ function gui_cargo_drone.on_gui_opened(event)
 
     title_filller.style.horizontally_stretchable = true
 
+    local channel_toggle = title_flow.add{
+        type = "sprite-button",
+        name = channel_toggle_name,
+        style = "tool_button",
+        sprite = channel_default_sprite,
+    }
+
+    refresh_channel_toggle(channel_toggle, entity)
+
     title_flow.add{
         type = "sprite-button",
         name = gui_prefix .. "open-on-map",
@@ -206,11 +244,18 @@ function gui_cargo_drone.on_gui_opened(event)
     }
 
     ---------- Canal del dron (afinidad de ruta) ----------
+    local channel_open = storage.gui_cargo_drone_channel_open ~= nil and storage.gui_cargo_drone_channel_open[event.player_index] == true
+
+    channel_toggle.toggled = channel_open
+
     local channel_border = targets_frame.add{
         type = "frame",
+        name = channel_border_name,
         style = "inside_shallow_frame",
         direction = "vertical",
     }
+
+    channel_border.visible = channel_open
 
     channel_border.style.margin = 2
     channel_border.style.width = 310
@@ -392,6 +437,17 @@ function gui_cargo_drone.on_gui_click(event)
 
     if element.name == minimap_name then
         player.opened = element.entity
+    elseif element.name == channel_toggle_name then
+        local targets_frame = player.gui.relative[gui_targets_name]
+        local channel_border = targets_frame and targets_frame[channel_border_name]
+
+        if channel_border then
+            channel_border.visible = not channel_border.visible
+            element.toggled = channel_border.visible
+
+            storage.gui_cargo_drone_channel_open = storage.gui_cargo_drone_channel_open or {}
+            storage.gui_cargo_drone_channel_open[event.player_index] = channel_border.visible or nil
+        end
     elseif element.name == gui_prefix .. "open-on-map" then
         player.centered_on = storage.gui_cargo_drone[event.player_index]
 
@@ -453,6 +509,8 @@ function gui_cargo_drone.on_gui_elem_changed(event)
             value_field.select_all()
         end
     end
+
+    refresh_channel_toggle(find_element(player, channel_toggle_name), drone)
 end
 function gui_cargo_drone.on_gui_text_changed(event)
     local element = event.element
@@ -475,6 +533,8 @@ function gui_cargo_drone.on_gui_text_changed(event)
     end
 
     dch.set(drone, signal_id, math.floor(value))
+
+    refresh_channel_toggle(find_element(game.get_player(event.player_index), channel_toggle_name), drone)
 end
 
 return gui_cargo_drone

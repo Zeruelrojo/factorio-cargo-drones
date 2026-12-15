@@ -50,6 +50,30 @@ function drone_channel.set(drone, signal_id, value)
 
     return true
 end
+-- Ruta de sprite de la señal del canal, para el botón compacto de la ventana; nil = sin canal
+local sprite_prefix = {
+    ["item"] = "item",
+    ["fluid"] = "fluid",
+    ["virtual"] = "virtual-signal",
+    ["entity"] = "entity",
+    ["recipe"] = "recipe",
+    ["space-location"] = "space-location",
+    ["asteroid-chunk"] = "asteroid-chunk",
+    ["quality"] = "quality",
+}
+function drone_channel.sprite_path(signal_id)
+    if not signal_id or not signal_id.name then
+        return nil
+    end
+
+    local prefix = sprite_prefix[signal_id.type or "item"]
+
+    if not prefix then
+        return nil
+    end
+
+    return prefix .. "/" .. signal_id.name
+end
 -- Llave comparable, la misma que la de las amarras; "" = sin canal
 function drone_channel.get_key(drone)
     return mh.make_channel_key(drone_channel.get_signal_id(drone), drone_channel.get_value(drone))

@@ -69,4 +69,13 @@ local foreign = new_drone(false)
 eq(dch.set(foreign, A, 3), false, "dron ajeno")
 eq(dch.get_key(foreign), "", "dron ajeno sin canal")
 
+-- Ruta del icono del botón compacto (1.21.1)
+eq(dch.sprite_path(A), "virtual-signal/signal-A", "icono señal virtual")
+eq(dch.sprite_path({ type = "item", name = "iron-plate" }), "item/iron-plate", "icono item")
+eq(dch.sprite_path({ name = "iron-plate" }), "item/iron-plate", "icono item sin type")
+eq(dch.sprite_path({ type = "fluid", name = "water" }), "fluid/water", "icono fluido")
+eq(dch.sprite_path({ type = "space-location", name = "nauvis" }), "space-location/nauvis", "icono planeta")
+eq(dch.sprite_path(nil), nil, "sin canal sin icono")
+eq(dch.sprite_path({ type = "desconocido", name = "x" }), nil, "tipo desconocido sin icono")
+
 print("canal del dron: todas las pruebas pasan")

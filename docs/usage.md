@@ -51,14 +51,14 @@ For Signals:
 Drones that are idle with leftover cargo only deliver it to Requesters on the channel the cargo was loaded from.
 
 ### Drone channel (route affinity)
-Each drone can also have its own channel, to keep a group of drones on one route. Open the drone and use the **Channel** row in the panel next to its window: pick a signal and write a value, the same way as on moorings.
+Each drone can also have its own channel, to keep a group of drones on one route. Open the drone and click the channel button in the header of the **Targets** panel next to its window (next to the map button). It opens the **Channel** row: pick a signal and write a value, the same way as on moorings. Click the button again to fold the row away; the button keeps showing the drone channel (signal and value), and the game remembers whether you left the row open.
 
 - A drone with a channel only takes deliveries between a Provider and a Requester on exactly that channel. It ignores moorings on other channels and moorings with no channel.
 - A drone with no signal selected takes any delivery, as before, so existing drones keep working until you assign channels.
 - Idle drones with leftover cargo only go to Requesters on their own channel.
 - A delivery that no idle drone can take is skipped, so it does not hold up deliveries on other channels.
 - The channel is kept while the drone exists; a drone that is picked up and placed again starts with no channel.
-- Other mods can read and set it through the remote interface `cargo-drone-channels` (`set_drone_channel(drone, signal_id, value)`, `get_drone_channel(drone)`, `get_drone_channel_key(drone)`).
+- Other mods can read and set it through the remote interface `cargo-drone-channels` (`set_drone_channel(drone, signal_id, value)`, `get_drone_channel(drone)`, `get_drone_channel_key(drone)`, `get_drone_channel_sprite(drone)`).
 
 ### Inventory targeting
 You can set which inventory each tile of the mooring should target. This is primarily intended for removing burnt results, but can be used to add or remove fuel or burnt results from drones at any mooring.
