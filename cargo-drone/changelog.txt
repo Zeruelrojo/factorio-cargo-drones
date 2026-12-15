@@ -1,18 +1,4 @@
 ---------------------------------------------------------------------------------------------------
-Version: 1.21.2
-Date: 15. 12. 2026
-  Changes:
-    - The drone channel moved to a single-line strip below the drone window (Channel, signal and value). The Targets panel is back exactly as in the original mod, with no channel button or row.
-  Info:
-    - Contribution by zeruelrojo.
----------------------------------------------------------------------------------------------------
-Version: 1.21.1
-Date: 15. 12. 2026
-  Changes:
-    - The drone channel settings in the Targets panel are now folded away by default. A small button in the panel header shows the drone channel (its signal and value) and opens or closes the settings; each player's choice is remembered.
-  Info:
-    - Contribution by zeruelrojo.
----------------------------------------------------------------------------------------------------
 Version: 1.21.0
 Date: 15. 12. 2026
   Features:

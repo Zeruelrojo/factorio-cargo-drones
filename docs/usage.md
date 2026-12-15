@@ -51,7 +51,7 @@ For Signals:
 Drones that are idle with leftover cargo only deliver it to Requesters on the channel the cargo was loaded from.
 
 ### Drone channel (route affinity)
-Each drone can also have its own channel, to keep a group of drones on one route. Open the drone and use the **Channel** strip right below its window: pick a signal and write a value, the same way as on moorings.
+Each drone can also have its own channel, to keep a group of drones on one route. Open the drone and use the **Channel** row in the panel next to its window: pick a signal and write a value, the same way as on moorings.
 
 - A drone with a channel only takes deliveries between a Provider and a Requester on exactly that channel. It ignores moorings on other channels and moorings with no channel.
 - A drone with no signal selected takes any delivery, as before, so existing drones keep working until you assign channels.
