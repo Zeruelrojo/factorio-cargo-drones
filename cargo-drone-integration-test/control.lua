@@ -1,0 +1,418 @@
+-- Pruebas de integración headless del fork de Cargo Drone (zeruelrojo).
+-- Se ejecutan con:  factorio --benchmark partida.zip --benchmark-ticks N
+-- Cada escenario vive en su propia superficie para que los drones no se mezclen.
+-- Resultados en stdout con el prefijo CDTEST.
+
+local SETUP_TICK = 10
+local CHECK_TICK = 60 * 60 * 4   -- 4 minutos de juego
+
+local SIGNAL_A = { type = "virtual", name = "signal-A", quality = "normal" }
+local SIGNAL_B = { type = "virtual", name = "signal-B", quality = "normal" }
+
+local function out(...)
+    print("CDTEST " .. table.concat({ ... }, " "))
+end
+
+local function new_surface(name)
+    local surface = game.create_surface(name, {
+        width = 160,
+        height = 160,
+        default_enable_all_autoplace_controls = false,
+        autoplace_settings = {
+            entity = { treat_missing_as_default = false, settings = {} },
+            decorative = { treat_missing_as_default = false, settings = {} },
+            tile = { treat_missing_as_default = false, settings = { ["grass-1"] = {} } },
+        },
+        cliff_settings = { cliff_elevation_0 = 1024, cliff_elevation_interval = 10, richness = 0 },
+        peaceful_mode = true,
+    })
+
+    surface.request_to_generate_chunks({ 0, 0 }, 3)
+    surface.force_generate_chunk_requests()
+    surface.always_day = true
+
+    return surface
+end
+
+local function build(surface, name, position, extra)
+    local params = { name = name, position = position, force = "player", raise_built = true }
+
+    for k, v in pairs(extra or {}) do
+        params[k] = v
+    end
+
+    local entity = surface.create_entity(params)
+
+    if not entity then
+        error("No se pudo crear " .. name .. " en " .. serpent.line(position))
+    end
+
+    return entity
+end
+
+local function wire(a, b)
+    a.get_wire_connector(defines.wire_connector_id.circuit_red, true)
+        .connect_to(b.get_wire_connector(defines.wire_connector_id.circuit_red, true), false)
+end
+
+-- Escribe el canal (señal + valor) en la sección 10 del combinador de la amarra,
+-- el mismo formato que guarda la ventana del mod.
+local function set_channel(mooring, signal_id, value)
+    local cb = mooring.get_control_behavior()
+
+    while cb.sections_count < 10 do
+        cb.add_section()
+    end
+
+    local section = cb.get_section(10)
+
+    section.active = false
+    section.filters = { { value = signal_id, min = value } }
+end
+
+local function signals_combinator(surface, position, mooring, items)
+    local cc = build(surface, "constant-combinator", position)
+    local section = cc.get_control_behavior().get_section(1)
+    local filters = {}
+
+    for name, count in pairs(items) do
+        table.insert(filters, { value = { type = "item", name = name, quality = "normal" }, min = count })
+    end
+
+    section.filters = filters
+    wire(cc, mooring)
+
+    return cc
+end
+
+local function fuel(entity, count)
+    entity.get_fuel_inventory().insert({ name = "coal", count = count or 10 })
+end
+
+-- Amarra con un cofre a la izquierda y un insertador (de quemado) que entra o sale de ella.
+-- load = true: cofre -> amarra (proveedor). load = false: amarra -> cofre (solicitante).
+local function power(surface, x, y)
+    local eei = build(surface, "electric-energy-interface", { x, y })
+
+    eei.power_production = 1000000000
+    eei.electric_buffer_size = 1000000000
+
+    build(surface, "substation", { x + 3, y })
+end
+
+local function mooring_with_chest(surface, kind, x, y, load, inserter_rows, inserter_names)
+    local mooring = build(surface, "cargo-drone-mooring-constant-combinator-" .. kind, { x + 0.5, y + 0.5 })
+    local chests, inserters = {}, {}
+
+    for row, dy in ipairs(inserter_rows or { 0 }) do
+        local chest = build(surface, "steel-chest", { x - 2.5, y + 0.5 + dy })
+        local inserter
+
+        local name = (inserter_names and inserter_names[row]) or "burner-inserter"
+
+        if load then
+            -- recoge del oeste (cofre) y suelta al este (amarra)
+            inserter = build(surface, name, { x - 1.5, y + 0.5 + dy }, { direction = defines.direction.west })
+        else
+            -- recoge del este (amarra) y suelta al oeste (cofre)
+            inserter = build(surface, name, { x - 1.5, y + 0.5 + dy }, { direction = defines.direction.east })
+        end
+
+        if name == "burner-inserter" then
+            fuel(inserter, 20)
+        end
+        table.insert(chests, chest)
+        table.insert(inserters, inserter)
+    end
+
+    return mooring, chests, inserters
+end
+
+local function drone(surface, x, y)
+    local d = build(surface, "cargo-drone", { x, y })
+
+    d.get_inventory(defines.inventory.fuel).insert({ name = "coal", count = 50 })
+
+    return d
+end
+
+local function chest_count(chests, item)
+    local total = 0
+
+    for _, chest in ipairs(chests) do
+        total = total + chest.get_inventory(defines.inventory.chest).get_item_count(item)
+    end
+
+    return total
+end
+
+---------- Escenarios ----------
+
+local scenarios = {}
+
+-- Canal igual (A 3 / A 3): debe entregar
+scenarios.canal_igual = {
+    setup = function(s)
+        local p, pc = mooring_with_chest(s, "provider", -20, 0, true)
+        pc[1].insert({ name = "iron-plate", count = 200 })
+        signals_combinator(s, { -19.5, -2.5 }, p, { ["iron-plate"] = 200 })
+        set_channel(p, SIGNAL_A, 3)
+
+        local r, rc = mooring_with_chest(s, "requester", 20, 0, false)
+        signals_combinator(s, { 20.5, -2.5 }, r, { ["iron-plate"] = 20 })
+        set_channel(r, SIGNAL_A, 3)
+
+        drone(s, 0, 10)
+
+        return { req = rc }
+    end,
+    check = function(ctx)
+        local got = chest_count(ctx.req, "iron-plate")
+
+        return got > 0, "entregado=" .. got
+    end,
+}
+
+-- Mismo símbolo, otro valor (A 3 / A 4): no debe entregar
+scenarios.canal_otro_valor = {
+    setup = function(s)
+        local p, pc = mooring_with_chest(s, "provider", -20, 0, true)
+        pc[1].insert({ name = "iron-plate", count = 200 })
+        signals_combinator(s, { -19.5, -2.5 }, p, { ["iron-plate"] = 200 })
+        set_channel(p, SIGNAL_A, 3)
+
+        local r, rc = mooring_with_chest(s, "requester", 20, 0, false)
+        signals_combinator(s, { 20.5, -2.5 }, r, { ["iron-plate"] = 20 })
+        set_channel(r, SIGNAL_A, 4)
+
+        drone(s, 0, 10)
+
+        return { req = rc }
+    end,
+    check = function(ctx)
+        local got = chest_count(ctx.req, "iron-plate")
+
+        return got == 0, "entregado=" .. got
+    end,
+}
+
+-- Un proveedor A 3 y dos solicitantes: A 3 recibe, B 3 no
+scenarios.canal_aislado = {
+    setup = function(s)
+        local p, pc = mooring_with_chest(s, "provider", -20, 0, true)
+        pc[1].insert({ name = "iron-plate", count = 400 })
+        signals_combinator(s, { -19.5, -2.5 }, p, { ["iron-plate"] = 400 })
+        set_channel(p, SIGNAL_A, 3)
+
+        local r1, rc1 = mooring_with_chest(s, "requester", 20, -15, false)
+        signals_combinator(s, { 20.5, -17.5 }, r1, { ["iron-plate"] = 20 })
+        set_channel(r1, SIGNAL_A, 3)
+
+        local r2, rc2 = mooring_with_chest(s, "requester", 20, 15, false)
+        signals_combinator(s, { 20.5, 12.5 }, r2, { ["iron-plate"] = 20 })
+        set_channel(r2, SIGNAL_B, 3)
+
+        drone(s, 0, 10)
+        drone(s, 0, -10)
+
+        return { r1 = rc1, r2 = rc2 }
+    end,
+    check = function(ctx)
+        local a = chest_count(ctx.r1, "iron-plate")
+        local b = chest_count(ctx.r2, "iron-plate")
+
+        return a > 0 and b == 0, "A3=" .. a .. " B3=" .. b
+    end,
+}
+
+-- Valor del canal por circuito: el proveedor tiene A con valor escrito 9, pero el circuito manda A=3
+scenarios.canal_por_circuito = {
+    setup = function(s)
+        local p, pc = mooring_with_chest(s, "provider", -20, 0, true)
+        pc[1].insert({ name = "iron-plate", count = 200 })
+        local cc = signals_combinator(s, { -19.5, -2.5 }, p, { ["iron-plate"] = 200 })
+        local section = cc.get_control_behavior().get_section(1)
+        local filters = section.filters
+
+        table.insert(filters, { value = SIGNAL_A, min = 3 })
+        section.filters = filters
+        set_channel(p, SIGNAL_A, 9)
+
+        -- Bandera "valor del canal por circuito" (sección 1, signal-Q), como la guarda la ventana
+        local settings = p.get_control_behavior().get_section(1)
+        local sf = settings.filters
+
+        table.insert(sf, { value = { type = "virtual", name = "signal-Q", quality = "normal" }, min = 0 })
+        settings.filters = sf
+
+        local r, rc = mooring_with_chest(s, "requester", 20, 0, false)
+        signals_combinator(s, { 20.5, -2.5 }, r, { ["iron-plate"] = 20 })
+        set_channel(r, SIGNAL_A, 3)
+
+        drone(s, 0, 10)
+
+        return { req = rc }
+    end,
+    check = function(ctx)
+        local got = chest_count(ctx.req, "iron-plate")
+
+        return got > 0, "entregado=" .. got
+    end,
+}
+
+-- Sin canal en ninguna: debe seguir funcionando como siempre
+scenarios.sin_canal = {
+    setup = function(s)
+        local p, pc = mooring_with_chest(s, "provider", -20, 0, true)
+        pc[1].insert({ name = "iron-plate", count = 200 })
+        signals_combinator(s, { -19.5, -2.5 }, p, { ["iron-plate"] = 200 })
+
+        local r, rc = mooring_with_chest(s, "requester", 20, 0, false)
+        signals_combinator(s, { 20.5, -2.5 }, r, { ["iron-plate"] = 20 })
+
+        drone(s, 0, 10)
+
+        return { req = rc }
+    end,
+    check = function(ctx)
+        local got = chest_count(ctx.req, "iron-plate")
+
+        return got > 0, "entregado=" .. got
+    end,
+}
+
+-- Insertador trabado: 3 insertadores cargan con mano de 5; se piden 7 de hierro y luego 7 de cobre.
+-- Sin la corrección, un insertador se queda con hierro en la mano y no puede soltarlo en el dron de cobre.
+scenarios.insertador_trabado = {
+    setup = function(s)
+        -- Insertadores en masa con bonos de mano investigados, como en una partida avanzada
+        game.forces.player.bulk_inserter_capacity_bonus = 10
+        game.forces.player.inserter_stack_size_bonus = 5
+        power(s, -26, 0)
+
+        -- Tres tipos de insertador con velocidades distintas: quedan desfasados como en una fábrica real
+        local p, pc, pins = mooring_with_chest(s, "provider", -20, 0, true, { -1, 0, 1 }, { "bulk-inserter", "fast-inserter", "inserter" })
+
+        for _, chest in ipairs(pc) do
+            chest.insert({ name = "iron-plate", count = 100 })
+            chest.insert({ name = "copper-plate", count = 100 })
+        end
+        signals_combinator(s, { -19.5, -2.5 }, p, { ["iron-plate"] = 300, ["copper-plate"] = 300 })
+
+        -- Fase 1: sólo se pide hierro. Fase 2 (cuando llega el hierro): se deja de pedir hierro y se pide cobre.
+        local ri, rci = mooring_with_chest(s, "requester", 20, -15, false)
+        local iron_cc = signals_combinator(s, { 20.5, -17.5 }, ri, { ["iron-plate"] = 15 })
+
+        local rcu, rccu = mooring_with_chest(s, "requester", 20, 15, false)
+        local copper_cc = signals_combinator(s, { 20.5, 12.5 }, rcu, {})
+
+        drone(s, 0, 10)
+
+        return {
+            provider_inserters = pins, provider_chests = pc, iron = rci, copper = rccu, stuck_seen = 0,
+            iron_cc = iron_cc, copper_cc = copper_cc, phase = 1,
+        }
+    end,
+    -- Se revisa cada segundo: un insertador del proveedor con algo en la mano y el ítem que el
+    -- dron acoplado no acepta durante más de 10 s cuenta como trabado.
+    monitor = function(ctx, s)
+        ctx.held_for = ctx.held_for or {}
+
+        if ctx.phase == 1 and chest_count(ctx.iron, "iron-plate") >= 15 then
+            ctx.phase = 2
+            ctx.iron_cc.get_control_behavior().get_section(1).filters = {}
+            ctx.copper_cc.get_control_behavior().get_section(1).filters = {
+                { value = { type = "item", name = "copper-plate", quality = "normal" }, min = 7 },
+            }
+        end
+
+        for i, inserter in ipairs(ctx.provider_inserters) do
+            local held = inserter.held_stack
+
+            if held.valid_for_read and inserter.drop_target and inserter.drop_target.proxy_target_entity == nil then
+                ctx.held_for[i] = (ctx.held_for[i] or 0) + 1
+            elseif held.valid_for_read then
+                local target = inserter.drop_target and inserter.drop_target.proxy_target_entity
+                local inv = target and target.get_inventory(inserter.drop_target.proxy_target_inventory)
+
+                if inv and not inv.can_insert(held) then
+                    ctx.held_for[i] = (ctx.held_for[i] or 0) + 1
+                else
+                    ctx.held_for[i] = 0
+                end
+            else
+                ctx.held_for[i] = 0
+            end
+
+            if ctx.held_for[i] > 10 then
+                ctx.stuck_seen = ctx.stuck_seen + 1
+            end
+        end
+    end,
+    check = function(ctx)
+        local iron = chest_count(ctx.iron, "iron-plate")
+        local copper = chest_count(ctx.copper, "copper-plate")
+        local ok = iron >= 15 and copper >= 7 and ctx.stuck_seen == 0
+
+        return ok, "hierro=" .. iron .. " cobre=" .. copper .. " segundos_trabado=" .. ctx.stuck_seen
+    end,
+}
+
+local order = { "sin_canal", "canal_igual", "canal_otro_valor", "canal_aislado", "canal_por_circuito", "insertador_trabado" }
+
+script.on_event(defines.events.on_tick, function(event)
+    if event.tick == SETUP_TICK then
+        storage.ctx = {}
+        out("INICIO cargo-drone", script.active_mods["cargo-drone"])
+
+        for _, name in ipairs(order) do
+            local ok, err = pcall(function()
+                local s = new_surface("cdtest-" .. name)
+
+                storage.ctx[name] = scenarios[name].setup(s)
+                storage.ctx[name].surface = s
+            end)
+
+            if not ok then
+                out("ERROR_SETUP", name, tostring(err))
+            end
+        end
+    end
+
+    if event.tick > SETUP_TICK and event.tick % 60 == 0 and storage.ctx then
+        for _, name in ipairs(order) do
+            local ctx = storage.ctx[name]
+
+            if ctx and scenarios[name].monitor then
+                scenarios[name].monitor(ctx, ctx.surface)
+            end
+        end
+    end
+
+    if event.tick == CHECK_TICK and storage.ctx then
+        local passed, total = 0, 0
+
+        for _, name in ipairs(order) do
+            total = total + 1
+
+            local ctx = storage.ctx[name]
+
+            if not ctx then
+                out("FALLA", name, "sin_setup")
+            else
+                local ok, result, detail = pcall(scenarios[name].check, ctx)
+
+                if not ok then
+                    out("FALLA", name, "error=" .. tostring(result))
+                elseif result then
+                    passed = passed + 1
+                    out("PASA", name, detail)
+                else
+                    out("FALLA", name, detail)
+                end
+            end
+        end
+
+        out("RESUMEN", passed .. "/" .. total)
+    end
+end)

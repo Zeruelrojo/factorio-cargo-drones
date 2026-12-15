@@ -38,14 +38,14 @@ Note that drones already tasked with going to a mooring will not change target i
 ### Channel
 Provider and Requester moorings can be split into separate logistic channels, so that several independent networks can share the same surface without mixing items.
 
-A channel works like a radio frequency: it is a **signal plus a value**. In the mooring window, pick any signal in the **Channel** row and write a number next to it, for example [virtual-signal=signal-A] `3`. There is no limit on how many channels you can have.
+A channel works like a radio frequency: it is a **signal plus a value**. In the mooring window, pick any signal in the **Channel** row and write a number in the box next to it (the cursor jumps there right after picking the signal), for example [virtual-signal=signal-A] `3`. There is no limit on how many channels you can have.
 
 A drone only picks up from a Provider for a Requester when both moorings are on exactly the same channel: same signal and same value. `A 3` and `A 4` are different channels, and so are `A 3` and `B 3`.
 
 Moorings with no signal selected are on the default channel, so existing setups keep working as before until you assign channels.
 
 For Signals:
-- Enable **Set channel value** in the circuit settings to take the value from the circuit network: the mooring reads the channel signal you picked and uses its value. The signal itself is always chosen in the mooring window
+- Enable **Channel value from circuit** in the circuit settings to take the value from the circuit network: while the channel signal you picked arrives with a value other than 0, that value is used; otherwise the value written in the mooring window is used. The signal itself is always chosen in the mooring window
 - Virtual signals are recommended for channels, since item signals sent to a mooring are also read as provided or requested items
 
 Drones that are idle with leftover cargo only deliver it to Requesters on the channel the cargo was loaded from.
