@@ -146,6 +146,32 @@ local function chest_count(chests, item)
     return total
 end
 
+-- Canal propio del dron (afinidad de ruta), por la interfaz pública del mod
+local function set_drone_channel(d, signal_id, value)
+    local ok = remote.call("cargo-drone-channels", "set_drone_channel", d, signal_id, value)
+
+    if not ok then
+        error("set_drone_channel no aceptó el dron")
+    end
+end
+
+-- Pareja proveedor -> solicitante de hierro, opcionalmente en un canal
+local function delivery_pair(s, y, signal_id, value)
+    local p, pc = mooring_with_chest(s, "provider", -20, y, true)
+    pc[1].insert({ name = "iron-plate", count = 200 })
+    signals_combinator(s, { -19.5, y - 2.5 }, p, { ["iron-plate"] = 200 })
+
+    local r, rc = mooring_with_chest(s, "requester", 20, y, false)
+    signals_combinator(s, { 20.5, y - 2.5 }, r, { ["iron-plate"] = 20 })
+
+    if signal_id then
+        set_channel(p, signal_id, value)
+        set_channel(r, signal_id, value)
+    end
+
+    return rc
+end
+
 ---------- Escenarios ----------
 
 local scenarios = {}
@@ -358,7 +384,118 @@ scenarios.insertador_trabado = {
     end,
 }
 
-local order = { "sin_canal", "canal_igual", "canal_otro_valor", "canal_aislado", "canal_por_circuito", "insertador_trabado" }
+-- Dron con el mismo canal que las amarras (A 3): entrega
+scenarios.dron_canal_igual = {
+    setup = function(s)
+        local rc = delivery_pair(s, 0, SIGNAL_A, 3)
+        local d = drone(s, 0, 10)
+
+        set_drone_channel(d, SIGNAL_A, 3)
+
+        return { req = rc }
+    end,
+    check = function(ctx)
+        local got = chest_count(ctx.req, "iron-plate")
+
+        return got > 0, "entregado=" .. got
+    end,
+}
+
+-- Amarras en A 3 y el único dron en A 4: no entrega
+scenarios.dron_canal_distinto = {
+    setup = function(s)
+        local rc = delivery_pair(s, 0, SIGNAL_A, 3)
+        local d = drone(s, 0, 10)
+
+        set_drone_channel(d, SIGNAL_A, 4)
+
+        return { req = rc }
+    end,
+    check = function(ctx)
+        local got = chest_count(ctx.req, "iron-plate")
+
+        return got == 0, "entregado=" .. got
+    end,
+}
+
+-- Amarras sin canal y el único dron en A 3: no entrega (el dron con canal sólo atiende su canal)
+scenarios.dron_canal_ignora_sin_canal = {
+    setup = function(s)
+        local rc = delivery_pair(s, 0, nil)
+        local d = drone(s, 0, 10)
+
+        set_drone_channel(d, SIGNAL_A, 3)
+
+        return { req = rc }
+    end,
+    check = function(ctx)
+        local got = chest_count(ctx.req, "iron-plate")
+
+        return got == 0, "entregado=" .. got
+    end,
+}
+
+-- Dron sin canal con amarras en B 3: entrega, como siempre
+scenarios.dron_sin_canal_atiende = {
+    setup = function(s)
+        local rc = delivery_pair(s, 0, SIGNAL_B, 3)
+
+        drone(s, 0, 10)
+
+        return { req = rc }
+    end,
+    check = function(ctx)
+        local got = chest_count(ctx.req, "iron-plate")
+
+        return got > 0, "entregado=" .. got
+    end,
+}
+
+-- Dos parejas (A 3 y B 3) y un dron por canal: cada pareja la atiende su dron.
+scenarios.dron_reparto_por_canal = {
+    setup = function(s)
+        local rca = delivery_pair(s, -15, SIGNAL_A, 3)
+        local rcb = delivery_pair(s, 15, SIGNAL_B, 3)
+        local da = drone(s, 0, -5)
+        local db = drone(s, 0, 5)
+
+        set_drone_channel(da, SIGNAL_A, 3)
+        set_drone_channel(db, SIGNAL_B, 3)
+
+        return { a = rca, b = rcb }
+    end,
+    check = function(ctx)
+        local a = chest_count(ctx.a, "iron-plate")
+        local b = chest_count(ctx.b, "iron-plate")
+
+        return a > 0 and b > 0, "A3=" .. a .. " B3=" .. b
+    end,
+}
+
+-- Un pedido en A 3 sin dron que lo atienda no debe bloquear al de B 3 (sólo hay un dron, en B 3)
+scenarios.dron_no_bloquea = {
+    setup = function(s)
+        local rca = delivery_pair(s, -15, SIGNAL_A, 3)
+        local rcb = delivery_pair(s, 15, SIGNAL_B, 3)
+        local d = drone(s, 0, 0)
+
+        set_drone_channel(d, SIGNAL_B, 3)
+
+        return { a = rca, b = rcb }
+    end,
+    check = function(ctx)
+        local a = chest_count(ctx.a, "iron-plate")
+        local b = chest_count(ctx.b, "iron-plate")
+
+        return a == 0 and b > 0, "A3=" .. a .. " B3=" .. b
+    end,
+}
+
+local order = {
+    "sin_canal", "canal_igual", "canal_otro_valor", "canal_aislado", "canal_por_circuito", "insertador_trabado",
+    "dron_canal_igual", "dron_canal_distinto", "dron_canal_ignora_sin_canal", "dron_sin_canal_atiende",
+    "dron_reparto_por_canal", "dron_no_bloquea",
+}
 
 script.on_event(defines.events.on_tick, function(event)
     if event.tick == SETUP_TICK then

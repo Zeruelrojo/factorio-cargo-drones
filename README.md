@@ -26,7 +26,7 @@ Moorings and Depots have a list of default names. If you want your name in it, s
 It is possible to add new drones via modding without altering the Cargo drone mod's files. An minimal example of how to implement it can be found on [Github](cargo-drone-test/data.lua) in the cargo-drone-test mod. [Documentaion](docs/modding.md)
 
 ## Fork by zeruelrojo
-This fork adds logistic channels for moorings (a signal plus a value, like a radio frequency) and fixes inserters getting stuck at moorings. See the [changelog](cargo-drone/changelog.txt) and the [usage](docs/usage.md) docs. All credit for the original mod goes to Devilhar; the MIT license and its notice are kept unchanged.
+This fork adds logistic channels for moorings and drones (a signal plus a value, like a radio frequency; a drone with a channel only serves moorings on that channel) and fixes inserters getting stuck at moorings. See the [changelog](cargo-drone/changelog.txt) and the [usage](docs/usage.md) docs. All credit for the original mod goes to Devilhar; the MIT license and its notice are kept unchanged.
 
 ### Special thanks
 Thank you to KeithFromCanada for feedback and help

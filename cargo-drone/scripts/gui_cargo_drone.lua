@@ -4,12 +4,17 @@ local dt = require("drone_tasks")
 local dh = require("drone_helper")
 local dc = require("drone_controller")
 local th = require("target_helper")
+local dch = require("drone_channel")
 
 local gui_prefix = "cargo-drone-"
 
 local gui_targets_name = gui_prefix .. "targets"
 local mooring_prefix = gui_prefix .. "mooring-"
 local minimap_name = gui_prefix .. "mooring-minimap"
+
+-- Nombres propios para no chocar con los de la ventana de la amarra
+local channel_signal_name = gui_prefix .. "drone-channel-signal"
+local channel_value_name = gui_prefix .. "drone-channel-value"
 
 local function update_gui(player, drone)
     local main_frame = player.gui.relative[gui_targets_name][gui_prefix .. "main-frame"]
@@ -200,6 +205,61 @@ function gui_cargo_drone.on_gui_opened(event)
         tooltip = { "gui-train.open-in-map" }
     }
 
+    ---------- Canal del dron (afinidad de ruta) ----------
+    local channel_border = targets_frame.add{
+        type = "frame",
+        style = "inside_shallow_frame",
+        direction = "vertical",
+    }
+
+    channel_border.style.margin = 2
+    channel_border.style.width = 310
+
+    local channel_frame = channel_border.add{
+        type = "flow",
+        direction = "horizontal",
+    }
+
+    channel_frame.style.vertical_align = "center"
+    channel_frame.style.horizontal_spacing = 8
+    channel_frame.style.margin = 6
+
+    channel_frame.add{
+        type = "label",
+        caption = { "cargo-drone-gui-cargo-drone.channel" },
+        tooltip = { "cargo-drone-gui-cargo-drone.channel-tooltip" },
+    }
+
+    local channel_filler = channel_frame.add{
+        type = "empty-widget",
+    }
+
+    channel_filler.style.horizontally_stretchable = true
+
+    local channel_signal_id = dch.get_signal_id(entity)
+
+    channel_frame.add{
+        type = "choose-elem-button",
+        name = channel_signal_name,
+        elem_type = "signal",
+        signal = channel_signal_id,
+        tooltip = { "cargo-drone-gui-cargo-drone.channel-tooltip" },
+    }
+
+    local channel_value_field = channel_frame.add{
+        type = "textfield",
+        name = channel_value_name,
+        style = "slider_value_textfield",
+        text = tostring(dch.get_value(entity)),
+        numeric = true,
+        allow_negative = true,
+        tooltip = { "cargo-drone-gui-cargo-drone.channel-value-tooltip" },
+    }
+
+    channel_value_field.style.minimal_width = 80
+    channel_value_field.style.maximal_width = 80
+    channel_value_field.enabled = channel_signal_id ~= nil
+
     local main_frame = targets_frame.add{
         type = "frame",
         name = gui_prefix .. "main-frame",
@@ -337,6 +397,84 @@ function gui_cargo_drone.on_gui_click(event)
 
         player.opened = nil
     end
+end
+
+local function find_child(parent, name)
+    for _, child in ipairs(parent.children) do
+        if child.name == name then
+            return child
+        end
+
+        local found = find_child(child, name)
+
+        if found then
+            return found
+        end
+    end
+
+    return nil
+end
+local function find_element(player, name)
+    local targets_frame = player.gui.relative[gui_targets_name]
+
+    if not targets_frame then
+        return nil
+    end
+
+    return find_child(targets_frame, name)
+end
+
+function gui_cargo_drone.on_gui_elem_changed(event)
+    local element = event.element
+
+    if not element or not element.valid or element.name ~= channel_signal_name then
+        return
+    end
+
+    local drone = storage.gui_cargo_drone[event.player_index]
+
+    if not drone or not drone.valid then
+        return
+    end
+
+    local player = game.get_player(event.player_index)
+    local value_field = find_element(player, channel_value_name)
+    local signal_id = element.elem_value
+
+    dch.set(drone, signal_id, dch.get_value(drone))
+
+    if value_field then
+        value_field.enabled = signal_id ~= nil
+        value_field.text = tostring(dch.get_value(drone))
+
+        -- Como en una radio: al elegir la señal el cursor pasa directo al valor
+        if signal_id ~= nil then
+            value_field.focus()
+            value_field.select_all()
+        end
+    end
+end
+function gui_cargo_drone.on_gui_text_changed(event)
+    local element = event.element
+
+    if not element or not element.valid or element.name ~= channel_value_name then
+        return
+    end
+
+    local drone = storage.gui_cargo_drone[event.player_index]
+
+    if not drone or not drone.valid then
+        return
+    end
+
+    local value = tonumber(element.text)
+    local signal_id = dch.get_signal_id(drone)
+
+    if value == nil or signal_id == nil then
+        return
+    end
+
+    dch.set(drone, signal_id, math.floor(value))
 end
 
 return gui_cargo_drone

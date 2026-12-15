@@ -10,6 +10,7 @@ local rc        = require("requester_cooldown")
 local dt        = require("drone_tasks")
 local dc        = require("drone_controller")
 local ir	    = require("item_requests")
+local dch       = require("drone_channel")
 
 local mooring_scan_interval = 300
 
@@ -46,12 +47,13 @@ local function try_create_and_get_surface_buffer(surface_index)
     return storage.scheduler.surface_buffer[surface_index]
 end
 
-local function get_closest_drone_to_mooring(drones, mooring)
+-- channel: canal del pedido; sólo cuentan los drones sin canal o con ese mismo canal
+local function get_closest_drone_to_mooring(drones, mooring, channel)
     local closest_index = nil
     local closest_distance = constants.max_distance
 
     for i, drone in ipairs(drones) do
-        if drone.valid then
+        if drone.valid and dch.serves(drone, channel) then
             local distance = util.distance(drone.position, mooring.position)
 
             if distance < closest_distance then
@@ -296,7 +298,7 @@ local function process_next_item_request(heuristic_target_count_cost)
         return storage.scheduler.key_surface == nil
     end
 
-    local _, item_request = sf.call(surface_buffer.frame_buffer, ir.get_next_item_request, surface_buffer, heuristic_target_count_cost)
+    local _, item_request = sf.call(surface_buffer.frame_buffer, ir.get_next_item_request, surface_buffer, heuristic_target_count_cost, drones)
 
     if sf.status ~= sf.complete then
         return false
@@ -308,7 +310,7 @@ local function process_next_item_request(heuristic_target_count_cost)
         return storage.scheduler.key_surface == nil
     end
 
-    local closest_index = get_closest_drone_to_mooring(drones, item_request.provider)
+    local closest_index = get_closest_drone_to_mooring(drones, item_request.provider, item_request.channel)
 
     if closest_index == nil then
         storage.scheduler.key_surface = next(storage.scheduler.idling_cargo_drones_empty, storage.scheduler.key_surface)

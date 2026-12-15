@@ -1,4 +1,12 @@
 ---------------------------------------------------------------------------------------------------
+Version: 1.21.0
+Date: 15. 12. 2026
+  Features:
+    - Drone channels (route affinity): each drone can have its own channel, a signal plus a value like the mooring channels. Set it in the drone window. A drone with a channel only takes deliveries between a Provider and a Requester on that same channel, and idle drones with leftover cargo only go to Requesters on their channel. Drones with no channel take any delivery, as before, so old saves behave the same.
+    - Remote interface "cargo-drone-channels" (set_drone_channel, get_drone_channel, get_drone_channel_key) for other mods.
+  Info:
+    - Contribution by zeruelrojo.
+---------------------------------------------------------------------------------------------------
 Version: 1.20.1
 Date: 15. 12. 2026
   Bugfixes:

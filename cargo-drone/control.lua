@@ -19,6 +19,21 @@ local migration	= require("scripts.migration")
 
 require("scripts.debug_interface")
 
+-- Interfaz pública del canal del dron (afinidad de ruta), para otros mods y para las pruebas de integración.
+-- set_drone_channel(drone, signal_id, value): signal_id nil quita el canal. Devuelve true si el dron es del mod.
+local dch		= require("scripts.drone_channel")
+remote.add_interface("cargo-drone-channels", {
+	set_drone_channel = function(drone, signal_id, value)
+		return dch.set(drone, signal_id, value)
+	end,
+	get_drone_channel = function(drone)
+		return { signal = dch.get_signal_id(drone), value = dch.get_value(drone) }
+	end,
+	get_drone_channel_key = function(drone)
+		return dch.get_key(drone)
+	end,
+})
+
 local function on_drone_count_changed(surface_index)
 	dlc.drone_count_changed(surface_index)
 end
@@ -411,10 +426,12 @@ end
 function on_gui_text_changed(event)
 	gm.on_gui_text_changed(event)
 	gd.on_gui_text_changed(event)
+	gcd.on_gui_text_changed(event)
 end
 function on_gui_elem_changed(event)
 	gm.on_gui_elem_changed(event)
 	gd.on_gui_elem_changed(event)
+	gcd.on_gui_elem_changed(event)
 end
 function on_gui_selection_state_changed(event)
 	gm.on_gui_selection_state_changed(event)
