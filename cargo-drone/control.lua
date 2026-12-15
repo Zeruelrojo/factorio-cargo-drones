@@ -32,10 +32,6 @@ remote.add_interface("cargo-drone-channels", {
 	get_drone_channel_key = function(drone)
 		return dch.get_key(drone)
 	end,
-	get_drone_channel_sprite = function(drone)
-		local path = dch.sprite_path(dch.get_signal_id(drone))
-		return { path = path, valid = path ~= nil and helpers.is_valid_sprite_path(path) }
-	end,
 })
 
 local function on_drone_count_changed(surface_index)

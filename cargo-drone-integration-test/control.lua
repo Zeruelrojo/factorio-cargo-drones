@@ -491,45 +491,10 @@ scenarios.dron_no_bloquea = {
     end,
 }
 
--- Iconos del botón compacto de canal en la ventana del dron (1.21.1): cada tipo de señal debe dar un sprite válido
-scenarios.dron_icono_canal = {
-    setup = function(s)
-        local di = drone(s, -5, 0)
-        local dv = drone(s, 0, 0)
-        local df = drone(s, 5, 0)
-        local dn = drone(s, 10, 0)
-
-        set_drone_channel(di, { type = "item", name = "iron-plate" }, 2)
-        set_drone_channel(dv, SIGNAL_A, 3)
-        set_drone_channel(df, { type = "fluid", name = "water" }, -1)
-
-        return { di = di, dv = dv, df = df, dn = dn }
-    end,
-    check = function(ctx)
-        local detail = {}
-        local ok = true
-
-        for _, key in ipairs({ "di", "dv", "df" }) do
-            local sp = remote.call("cargo-drone-channels", "get_drone_channel_sprite", ctx[key])
-
-            ok = ok and sp.valid == true
-            table.insert(detail, key .. "=" .. tostring(sp.path) .. ":" .. tostring(sp.valid))
-        end
-
-        local none = remote.call("cargo-drone-channels", "get_drone_channel_sprite", ctx.dn)
-
-        ok = ok and none.path == nil
-        ok = ok and helpers.is_valid_sprite_path("virtual-signal/signal-C")
-        table.insert(detail, "sin_canal=" .. tostring(none.path))
-
-        return ok, table.concat(detail, " ")
-    end,
-}
-
 local order = {
     "sin_canal", "canal_igual", "canal_otro_valor", "canal_aislado", "canal_por_circuito", "insertador_trabado",
     "dron_canal_igual", "dron_canal_distinto", "dron_canal_ignora_sin_canal", "dron_sin_canal_atiende",
-    "dron_reparto_por_canal", "dron_no_bloquea", "dron_icono_canal",
+    "dron_reparto_por_canal", "dron_no_bloquea",
 }
 
 script.on_event(defines.events.on_tick, function(event)

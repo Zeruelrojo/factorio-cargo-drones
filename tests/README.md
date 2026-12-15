@@ -32,14 +32,12 @@ Cada escenario vive en su propia superficie, con amarras, cofres, insertadores y
 | `dron_sin_canal_atiende` | Amarras B 3 y dron sin canal: se entrega, como siempre |
 | `dron_reparto_por_canal` | Parejas A 3 y B 3 con un dron por canal: ambas reciben |
 | `dron_no_bloquea` | Parejas A 3 y B 3 con un solo dron en B 3: B 3 recibe y A 3 no frena la cola |
-| `dron_icono_canal` | Drones con canal de ítem, señal virtual y fluido dan un icono válido para el botón compacto; sin canal no hay icono (1.21.1) |
 
 El canal del dron se fija desde la prueba con la interfaz remota `cargo-drone-channels`.
 
 Contra la 1.20.1 (sin canal por dron) el resultado es 7/12: los cinco escenarios que fijan canal en el dron no
 encuentran la interfaz. Con el filtro del dron anulado quedan 9/12, y sin el salto de pedidos sin dron quedan 11/12
 (`dron_no_bloquea` queda en A3=0 B3=0), lo que confirma que las pruebas detectan cada parte.
-En la 1.21.1, si el icono de una señal virtual usa un prefijo equivocado, falla `dron_icono_canal` (12/13).
 
 Contra la versión original 1.18.3 el resultado es 3/6 (fallan los dos de aislamiento de canal y el del
 insertador trabado, con 216 s trabado), lo que confirma que las pruebas detectan los problemas.
