@@ -26,6 +26,10 @@ Cada escenario vive en su propia superficie, con amarras, cofres, insertadores y
 | `canal_aislado` | Proveedor A 3 con solicitantes A 3 y B 3: sólo recibe A 3 |
 | `canal_por_circuito` | El valor del canal llega por circuito (A=3) aunque el escrito sea 9 |
 | `insertador_trabado` | Insertadores desfasados cargando hierro y luego cobre: ninguno se queda trabado |
+| `insertador_pila_3` | Mano de 3 y un dron que pide una pila exacta de 50 postes: el insertador no se queda con postes |
+| `insertador_cofre_lleno` | Cofre de origen siempre lleno (como un "mall"): nada se queda en la mano frente al siguiente dron |
+| `insertador_desde_ensambladora` | Tres insertadores largos toman postes de la salida de una ensambladora; el siguiente viaje es por hierro y ninguno se queda trabado |
+| `insertador_desde_banda` | Igual, pero los insertadores toman los postes de una banda |
 | `dron_canal_igual` | Amarras A 3 y dron A 3: se entrega |
 | `dron_canal_distinto` | Amarras A 3 y el único dron en A 4: no se entrega |
 | `dron_canal_ignora_sin_canal` | Amarras sin canal y el único dron en A 3: no se entrega |
@@ -70,3 +74,7 @@ No se puede probar la ventana (GUI) en headless: no hay jugadores.
 Con la 1.23.0 y las pruebas de la 1.23.1 quedan 23/28: fallan los cinco escenarios de cambio de canal
 (el error que se reportó: los drones estacionados no se despegan). `deposito_estacionado_se_queda` pasa
 en ambas versiones porque cuida que la corrección no haga mover drones sin necesidad.
+
+Insertador que no toma de un cofre (1.23.2, reporte con mano de 3): 32/32. Con la 1.23.1 quedan 30/32:
+fallan `insertador_desde_ensambladora` e `insertador_desde_banda`, porque lo que quedaba en la mano sólo se
+podía devolver a un cofre. `insertador_pila_3` e `insertador_cofre_lleno` pasan en ambas versiones.

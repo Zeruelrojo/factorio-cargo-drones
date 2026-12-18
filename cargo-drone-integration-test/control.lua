@@ -308,13 +308,14 @@ scenarios.sin_canal = {
     end,
 }
 
--- Insertador trabado: 3 insertadores cargan con mano de 5; se piden 7 de hierro y luego 7 de cobre.
+-- Insertador trabado: 3 insertadores (en masa, rápido y normal; los normales con mano de 3) cargan
+-- de cofres; se piden 7 de hierro y luego 7 de cobre.
 -- Sin la corrección, un insertador se queda con hierro en la mano y no puede soltarlo en el dron de cobre.
 scenarios.insertador_trabado = {
     setup = function(s)
         -- Insertadores en masa con bonos de mano investigados, como en una partida avanzada
         game.forces.player.bulk_inserter_capacity_bonus = 10
-        game.forces.player.inserter_stack_size_bonus = 5
+        game.forces.player.inserter_stack_size_bonus = 2
         power(s, -26, 0)
 
         -- Tres tipos de insertador con velocidades distintas: quedan desfasados como en una fábrica real
@@ -384,6 +385,265 @@ scenarios.insertador_trabado = {
         return ok, "hierro=" .. iron .. " cobre=" .. copper .. " segundos_trabado=" .. ctx.stuck_seen
     end,
 }
+
+-- Insertador con mano de 3 (bono de pila 2) y un dron ACOPLADO que pide 50 postes (una pila exacta)
+-- y hierro del mismo cofre. 50 no es múltiplo de 3: el último giro sólo cabe en parte. Cubre que el
+-- insertador nunca quede con postes que el dron ya no acepta (reporte del Señor del 2026-12-18).
+-- Pasa también sin la 1.23.2: en Factorio 2.1 el insertador sólo toma lo que cabe en el dron.
+scenarios.insertador_pila_3 = {
+    setup = function(s)
+        game.forces.player.inserter_stack_size_bonus = 2
+        power(s, -26, 0)
+
+        local p, pc, pins = mooring_with_chest(s, "provider", -20, 0, true, { 0 }, { "inserter" })
+
+        pc[1].insert({ name = "small-electric-pole", count = 100 })
+        pc[1].insert({ name = "iron-plate", count = 100 })
+        signals_combinator(s, { -19.5, -2.5 }, p, { ["small-electric-pole"] = 100, ["iron-plate"] = 100 })
+
+        local r, rc = mooring_with_chest(s, "requester", 20, 0, false)
+
+        signals_combinator(s, { 20.5, -2.5 }, r, { ["small-electric-pole"] = 50, ["iron-plate"] = 30 })
+        drone(s, 0, 10)
+
+        return { inserter = pins[1], req = rc, stuck_seen = 0, max_hand = 0 }
+    end,
+    monitor = function(ctx, s)
+        local inserter = ctx.inserter
+        local held = inserter.held_stack
+
+        if held.valid_for_read then
+            ctx.max_hand = math.max(ctx.max_hand, held.count)
+        end
+
+        local target = inserter.drop_target and inserter.drop_target.proxy_target_entity
+        local inv = target and target.get_inventory(inserter.drop_target.proxy_target_inventory)
+
+        if held.valid_for_read and inv and not inv.can_insert(held) then
+            ctx.held_for = (ctx.held_for or 0) + 1
+        else
+            ctx.held_for = 0
+        end
+
+        if ctx.held_for > 10 then
+            ctx.stuck_seen = ctx.stuck_seen + 1
+        end
+    end,
+    check = function(ctx)
+        local poles = chest_count(ctx.req, "small-electric-pole")
+        local iron = chest_count(ctx.req, "iron-plate")
+        local ok = poles >= 50 and iron >= 30 and ctx.stuck_seen == 0
+
+        return ok, "postes=" .. poles .. " hierro=" .. iron .. " mano_max=" .. ctx.max_hand .. " segundos_trabado=" .. ctx.stuck_seen
+    end,
+}
+
+-- Mismo arreglo del insertador, pero con el cofre de origen SIEMPRE lleno (como un "mall": otro
+-- insertador lo rellena) y mano de 3. Cubre que lo que quede en la mano al desacoplar no se quede
+-- atorado frente al siguiente dron, que viene por hierro (reporte del Señor del 2026-12-18).
+-- Pasa también sin la 1.23.2: no se logró que el cofre lleno rechazara la devolución.
+scenarios.insertador_cofre_lleno = {
+    setup = function(s)
+        game.forces.player.inserter_stack_size_bonus = 2
+        power(s, -26, 0)
+
+        local p, pc, pins = mooring_with_chest(s, "provider", -20, 0, true, { -1, 0, 1 }, { "inserter", "fast-inserter", "inserter" })
+
+        for i, chest in ipairs(pc) do
+            local inv = chest.get_inventory(defines.inventory.chest)
+
+            for slot = 1, #inv do
+                if slot <= #inv - 8 then
+                    inv[slot].set_stack({ name = "small-electric-pole", count = 50 })
+                else
+                    inv[slot].set_stack({ name = "iron-plate", count = 100 })
+                end
+            end
+
+            -- Rellenador: cofre infinito de postes -> insertador -> cofre del proveedor
+            local infinity = build(s, "infinity-chest", { -24.5, 0.5 + (i - 2) })
+
+            infinity.set_infinity_container_filter(1, { name = "small-electric-pole", quality = "normal", count = 50, mode = "at-least", index = 1 })
+            build(s, "inserter", { -23.5, 0.5 + (i - 2) }, { direction = defines.direction.west })
+        end
+
+        signals_combinator(s, { -19.5, -2.5 }, p, { ["small-electric-pole"] = 3000, ["iron-plate"] = 2400 })
+
+        local rp, rpc = mooring_with_chest(s, "requester", 20, -15, false)
+        local poles_cc = signals_combinator(s, { 20.5, -17.5 }, rp, { ["small-electric-pole"] = 50 })
+
+        local ri, ric = mooring_with_chest(s, "requester", 20, 15, false)
+        local iron_cc = signals_combinator(s, { 20.5, 12.5 }, ri, {})
+
+        drone(s, 0, 10)
+
+        return {
+            provider_inserters = pins, poles = rpc, iron = ric, poles_cc = poles_cc, iron_cc = iron_cc,
+            phase = 1, stuck_seen = 0, held_without_drone = 0,
+        }
+    end,
+    monitor = function(ctx, s)
+        ctx.held_for = ctx.held_for or {}
+
+        if ctx.phase == 1 and chest_count(ctx.poles, "small-electric-pole") >= 50 then
+            ctx.phase = 2
+            ctx.poles_cc.get_control_behavior().get_section(1).filters = {}
+            ctx.iron_cc.get_control_behavior().get_section(1).filters = {
+                { value = { type = "item", name = "iron-plate", quality = "normal" }, min = 30 },
+            }
+        end
+
+        for i, inserter in ipairs(ctx.provider_inserters) do
+            local held = inserter.held_stack
+            local target = inserter.drop_target and inserter.drop_target.proxy_target_entity
+            local inv = target and target.get_inventory(inserter.drop_target.proxy_target_inventory)
+
+            if held.valid_for_read and inv and not inv.can_insert(held) then
+                ctx.held_for[i] = (ctx.held_for[i] or 0) + 1
+            else
+                ctx.held_for[i] = 0
+            end
+
+            if ctx.held_for[i] > 10 then
+                ctx.stuck_seen = ctx.stuck_seen + 1
+            end
+
+            if held.valid_for_read and not target then
+                ctx.held_without_drone = ctx.held_without_drone + 1
+            end
+        end
+    end,
+    check = function(ctx)
+        local poles = chest_count(ctx.poles, "small-electric-pole")
+        local iron = chest_count(ctx.iron, "iron-plate")
+        local ok = poles >= 50 and iron >= 30 and ctx.stuck_seen == 0
+
+        return ok, "postes=" .. poles .. " hierro=" .. iron .. " segundos_trabado=" .. ctx.stuck_seen .. " mano_sin_dron=" .. ctx.held_without_drone
+    end,
+}
+
+-- Igual que en la captura del Señor (2026-12-18): los insertadores (mano de 3) que cargan la amarra
+-- no toman de un cofre sino de la SALIDA de una máquina ensambladora o de una banda. Lo que queda en
+-- su mano al desacoplar no se puede devolver a un cofre, y si la ranura del dron que se va ya está
+-- llena (postes, pila de 50) el insertador se queda trabado con postes frente al siguiente dron.
+
+-- Ensambladora de postes alimentada por un cofre infinito; tres insertadores largos van a la amarra
+local function poles_from_assembler(s)
+    game.forces.player.recipes["small-electric-pole"].enabled = true
+
+    local assembler = build(s, "assembling-machine-3", { -24.5, 0.5 })
+
+    assembler.set_recipe("small-electric-pole")
+
+    local infinity = build(s, "infinity-chest", { -27.5, 0.5 })
+
+    infinity.set_infinity_container_filter(1, { name = "wood", quality = "normal", count = 50, mode = "at-least", index = 1 })
+    infinity.set_infinity_container_filter(2, { name = "copper-cable", quality = "normal", count = 100, mode = "at-least", index = 2 })
+    build(s, "inserter", { -26.5, 0.5 }, { direction = defines.direction.west })
+
+    local inserters = {}
+
+    for _, dy in ipairs({ -1, 0, 1 }) do
+        table.insert(inserters, build(s, "long-handed-inserter", { -21.5, 0.5 + dy }, { direction = defines.direction.west }))
+    end
+
+    return inserters
+end
+
+-- Banda vertical llena de postes desde un cofre infinito; tres insertadores toman de ella
+local function poles_from_belt(s)
+    for y = -1.5, 1.5 do
+        build(s, "transport-belt", { -22.5, y }, { direction = defines.direction.south })
+    end
+
+    local infinity = build(s, "infinity-chest", { -24.5, -1.5 })
+
+    infinity.set_infinity_container_filter(1, { name = "small-electric-pole", quality = "normal", count = 50, mode = "at-least", index = 1 })
+    build(s, "inserter", { -23.5, -1.5 }, { direction = defines.direction.west })
+
+    local inserters = {}
+
+    for _, dy in ipairs({ -1, 0, 1 }) do
+        table.insert(inserters, build(s, "inserter", { -21.5, 0.5 + dy }, { direction = defines.direction.west }))
+    end
+
+    return inserters
+end
+
+local function stuck_hands_scenario(make_source)
+    return {
+        setup = function(s)
+            game.forces.player.inserter_stack_size_bonus = 2
+            power(s, -30, 6)
+
+            local p = build(s, "cargo-drone-mooring-constant-combinator-provider", { -19.5, 0.5 })
+            local inserters = make_source(s)
+
+            -- Hierro de un cofre normal por el lado norte de la amarra
+            local iron_chest = build(s, "steel-chest", { -19.5, -2.5 })
+
+            iron_chest.insert({ name = "iron-plate", count = 200 })
+            build(s, "inserter", { -19.5, -1.5 }, { direction = defines.direction.north })
+
+            signals_combinator(s, { -16.5, -2.5 }, p, { ["small-electric-pole"] = 3000, ["iron-plate"] = 200 })
+
+            local rp, rpc = mooring_with_chest(s, "requester", -5, -12, false)
+            local poles_cc = signals_combinator(s, { -4.5, -14.5 }, rp, { ["small-electric-pole"] = 50 })
+
+            local ri, ric = mooring_with_chest(s, "requester", -5, 12, false)
+            local iron_cc = signals_combinator(s, { -4.5, 9.5 }, ri, {})
+
+            drone(s, -10, 6)
+
+            return {
+                inserters = inserters, poles = rpc, iron = ric, poles_cc = poles_cc, iron_cc = iron_cc,
+                phase = 1, stuck_seen = 0, max_hand = 0, held_for = {},
+            }
+        end,
+        -- Fase 2 en cuanto llegan los primeros postes: el siguiente viaje del dron es por hierro
+        monitor = function(ctx, s)
+            if ctx.phase == 1 and chest_count(ctx.poles, "small-electric-pole") > 0 then
+                ctx.phase = 2
+                ctx.poles_cc.get_control_behavior().get_section(1).filters = {}
+                ctx.iron_cc.get_control_behavior().get_section(1).filters = {
+                    { value = { type = "item", name = "iron-plate", quality = "normal" }, min = 30 },
+                }
+            end
+
+            -- Trabado: con algo en la mano que el dron acoplado no acepta durante más de 10 s
+            for i, inserter in ipairs(ctx.inserters) do
+                local held = inserter.held_stack
+
+                if held.valid_for_read then
+                    ctx.max_hand = math.max(ctx.max_hand, held.count)
+                end
+
+                local target = inserter.drop_target and inserter.drop_target.proxy_target_entity
+                local inv = target and target.get_inventory(inserter.drop_target.proxy_target_inventory)
+
+                if held.valid_for_read and inv and not inv.can_insert(held) then
+                    ctx.held_for[i] = (ctx.held_for[i] or 0) + 1
+                else
+                    ctx.held_for[i] = 0
+                end
+
+                if ctx.held_for[i] > 10 then
+                    ctx.stuck_seen = ctx.stuck_seen + 1
+                end
+            end
+        end,
+        check = function(ctx)
+            local poles = chest_count(ctx.poles, "small-electric-pole")
+            local iron = chest_count(ctx.iron, "iron-plate")
+            local ok = poles >= 50 and iron >= 30 and ctx.stuck_seen == 0
+
+            return ok, "postes=" .. poles .. " hierro=" .. iron .. " mano_max=" .. ctx.max_hand .. " segundos_trabado=" .. ctx.stuck_seen
+        end,
+    }
+end
+
+scenarios.insertador_desde_ensambladora = stuck_hands_scenario(poles_from_assembler)
+scenarios.insertador_desde_banda = stuck_hands_scenario(poles_from_belt)
 
 -- Dron con el mismo canal que las amarras (A 3): entrega
 scenarios.dron_canal_igual = {
@@ -899,7 +1159,7 @@ scenarios.recarga_cambia_canal = {
 }
 
 local order = {
-    "sin_canal", "canal_igual", "canal_otro_valor", "canal_aislado", "canal_por_circuito", "insertador_trabado",
+    "sin_canal", "canal_igual", "canal_otro_valor", "canal_aislado", "canal_por_circuito", "insertador_trabado", "insertador_pila_3", "insertador_cofre_lleno", "insertador_desde_ensambladora", "insertador_desde_banda",
     "dron_canal_igual", "dron_canal_distinto", "dron_canal_ignora_sin_canal", "dron_sin_canal_atiende",
     "dron_reparto_por_canal", "dron_no_bloquea",
     "recarga_su_canal", "recarga_publica_sin_su_canal", "recarga_sin_canal_publica",

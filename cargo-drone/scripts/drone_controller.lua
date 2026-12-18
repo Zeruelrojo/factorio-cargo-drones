@@ -26,6 +26,24 @@ local returnable_container_types = {
     ["infinity-container"]  = true,
 }
 
+-- Inventario al que se puede devolver lo que el insertador recogió: un cofre, un vagón de carga o
+-- la salida de una máquina (ensambladora, horno, etc.). Una banda o el suelo no tienen inventario.
+local function source_inventory(pickup_target)
+    if not (pickup_target and pickup_target.valid) then
+        return nil
+    end
+
+    if returnable_container_types[pickup_target.type] then
+        return pickup_target.get_inventory(defines.inventory.chest)
+    end
+
+    if pickup_target.type == "cargo-wagon" then
+        return pickup_target.get_inventory(defines.inventory.cargo_wagon)
+    end
+
+    return pickup_target.get_output_inventory()
+end
+
 local function take_from_hand(held_stack, inventory)
     if not inventory then
         return false
@@ -46,6 +64,102 @@ local function take_from_hand(held_stack, inventory)
     held_stack.count = held_stack.count - inserted
 
     return false
+end
+
+---------- Ítems apartados en espera de volver a su origen ----------
+-- Cada 60 ticks se intenta devolverlos; si el origen ya no existe, o tras 5 minutos sin lugar, se
+-- dejan en el suelo (o sobre la banda) donde el insertador los recogió.
+
+local pending_retry_interval = 60
+local pending_max_attempts = 300
+
+local function pending_returns()
+    storage.drone_controller = storage.drone_controller or {}
+
+    local pending = storage.drone_controller.pending_returns
+
+    if not pending then
+        pending = {}
+        storage.drone_controller.pending_returns = pending
+    end
+
+    return pending
+end
+
+local function spill_stack(surface, position, stack)
+    if surface and surface.valid then
+        surface.spill_item_stack{ position = position, stack = stack, allow_belts = true }
+    end
+
+    stack.clear()
+end
+
+local function park_held_items(inserter, held_stack, pickup_target)
+    local surface = inserter.surface
+    local position = inserter.pickup_position
+
+    -- Sin inventario de origen (banda, suelo): se regresa a donde se recogió
+    if not source_inventory(pickup_target) then
+        spill_stack(surface, position, held_stack)
+
+        return
+    end
+
+    local buffer = game.create_inventory(1)
+
+    if not buffer[1].transfer_stack(held_stack) then
+        buffer.destroy()
+        spill_stack(surface, position, held_stack)
+
+        return
+    end
+
+    table.insert(pending_returns(), {
+        buffer   = buffer,
+        source   = pickup_target,
+        surface  = surface,
+        position = position,
+        attempts = 0,
+    })
+end
+
+local function retry_pending_returns()
+    local pending = storage.drone_controller and storage.drone_controller.pending_returns
+
+    if not pending or #pending == 0 then
+        return
+    end
+
+    for i = #pending, 1, -1 do
+        local entry = pending[i]
+        local buffer = entry.buffer
+        local done = true
+
+        if buffer and buffer.valid and not buffer.is_empty() then
+            local stack = buffer[1]
+            local inventory = source_inventory(entry.source)
+
+            entry.attempts = entry.attempts + 1
+
+            if inventory then
+                take_from_hand(stack, inventory)
+            end
+
+            if stack.valid_for_read and (not inventory or entry.attempts >= pending_max_attempts) then
+                spill_stack(entry.surface, entry.position, stack)
+            end
+
+            done = not stack.valid_for_read
+        end
+
+        if done then
+            if buffer and buffer.valid then
+                buffer.destroy()
+            end
+
+            table.remove(pending, i)
+        end
+    end
 end
 
 -- only_rejected = true: se usa al acoplar; sólo libera lo que el dron recién llegado no acepta
@@ -94,16 +208,20 @@ local function release_held_items(mooring, drone, proxy_containers, only_rejecte
             if not skip and held_stack and held_stack.valid_for_read then
                 local released = false
 
-                -- 1) Devolverlo al cofre de origen: así el conteo del proveedor sigue siendo exacto
+                -- 1) Devolverlo a su origen (cofre o salida de la máquina): así el conteo del proveedor sigue exacto
                 local pickup_target = inserter.pickup_target
 
-                if pickup_target and pickup_target.valid and returnable_container_types[pickup_target.type] then
-                    released = take_from_hand(held_stack, pickup_target.get_inventory(defines.inventory.chest))
-                end
+                released = take_from_hand(held_stack, source_inventory(pickup_target))
 
-                -- 2) Si no se pudo (banda, máquina, cofre lleno), terminar el movimiento dentro del dron
+                -- 2) Si no se pudo (cofre o salida llenos, banda), terminar el movimiento dentro del dron
                 if not released and not only_rejected and drone and drone.valid and proxy_container.proxy_target_inventory then
                     released = take_from_hand(held_stack, drone.get_inventory(proxy_container.proxy_target_inventory))
+                end
+
+                -- 3) Si tampoco cabe en el dron, se aparta y se devuelve al origen en cuanto haya lugar.
+                --    El insertador nunca se queda con la mano llena frente al siguiente dron.
+                if not released then
+                    park_held_items(inserter, held_stack, pickup_target)
                 end
             end
         end
@@ -1146,6 +1264,10 @@ local tick_change_buffer = {}
 local tick_change_buffer_size = 0
 
 function drone_controller.tick(game_tick)
+    if game_tick % pending_retry_interval == 0 then
+        retry_pending_returns()
+    end
+
     -- Declaring variables early *appears* to have a minor performance benefit.
     local tick_delay = nil
     local expected_buffer_size = 0

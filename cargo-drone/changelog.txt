@@ -1,4 +1,12 @@
 ---------------------------------------------------------------------------------------------------
+Version: 1.23.2
+Date: 18. 12. 2026
+  Bugfixes:
+    - Inserters loading a mooring no longer get stuck when they pick up from an assembling machine, a furnace or a belt instead of a chest. When a drone undocks, what an inserter still holds goes back to the machine output it came from (or onto the belt).
+    - If the source and the departing drone are both full, the held items are set aside and returned to the source as soon as there is room, so the inserter's hand is always free for the next drone. If the source is gone, or after 5 minutes without room, they are dropped next to where they were picked up.
+  Info:
+    - Contribution by zeruelrojo.
+---------------------------------------------------------------------------------------------------
 Version: 1.23.1
 Date: 15. 12. 2026
   Bugfixes:
