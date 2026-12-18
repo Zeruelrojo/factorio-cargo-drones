@@ -30,6 +30,7 @@ Cada escenario vive en su propia superficie, con amarras, cofres, insertadores y
 | `insertador_cofre_lleno` | Cofre de origen siempre lleno (como un "mall"): nada se queda en la mano frente al siguiente dron |
 | `insertador_desde_ensambladora` | Tres insertadores largos toman postes de la salida de una ensambladora; el siguiente viaje es por hierro y ninguno se queda trabado |
 | `insertador_desde_banda` | Igual, pero los insertadores toman los postes de una banda |
+| `insertador_acoplado` | Dron acoplado con la ranura de cable llena y el insertador con más cable en la mano: se libera y el dron recibe el hierro que esperaba |
 | `dron_canal_igual` | Amarras A 3 y dron A 3: se entrega |
 | `dron_canal_distinto` | Amarras A 3 y el único dron en A 4: no se entrega |
 | `dron_canal_ignora_sin_canal` | Amarras sin canal y el único dron en A 3: no se entrega |
@@ -78,3 +79,6 @@ en ambas versiones porque cuida que la corrección no haga mover drones sin nece
 Insertador que no toma de un cofre (1.23.2, reporte con mano de 3): 32/32. Con la 1.23.1 quedan 30/32:
 fallan `insertador_desde_ensambladora` e `insertador_desde_banda`, porque lo que quedaba en la mano sólo se
 podía devolver a un cofre. `insertador_pila_3` e `insertador_cofre_lleno` pasan en ambas versiones.
+
+Mano con algo que el dron acoplado ya no acepta (1.23.3, segundo reporte con captura): 33/33. Con la 1.23.2
+falla `insertador_acoplado` (192 s trabado, el dron no se va), porque sólo se liberaba al acoplar y al desacoplar.

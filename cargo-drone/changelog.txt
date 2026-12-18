@@ -1,4 +1,12 @@
 ---------------------------------------------------------------------------------------------------
+Version: 1.23.3
+Date: 18. 12. 2026
+  Bugfixes:
+    - A docked drone no longer waits forever when an inserter loading it holds something the drone can no longer take (for example, its slot for that item is already full) and so never picks up the rest of the order. While a drone is docked, such held items are returned to their source every second, so the inserter can load what is still missing.
+    - Drones that were already docked and waiting when the save was made are also released after updating.
+  Info:
+    - Contribution by zeruelrojo.
+---------------------------------------------------------------------------------------------------
 Version: 1.23.2
 Date: 18. 12. 2026
   Bugfixes:

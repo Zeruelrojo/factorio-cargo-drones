@@ -228,6 +228,75 @@ local function release_held_items(mooring, drone, proxy_containers, only_rejecte
     end
 end
 
+---------- Drones acoplados: liberar manos que el dron no acepta mientras espera ----------
+-- Un insertador puede quedarse con algo que el dron acoplado ya no acepta (p. ej. su ranura se
+-- llenó con lo que trajeron otros insertadores) y entonces nunca toma lo demás que el dron espera:
+-- el dron no se va jamás. Cada segundo se revisan las amarras con dron acoplado.
+
+local function docked_drones()
+    storage.drone_controller = storage.drone_controller or {}
+
+    local docked = storage.drone_controller.docked_drones
+
+    if not docked then
+        docked = {}
+        storage.drone_controller.docked_drones = docked
+    end
+
+    return docked
+end
+
+local function watch_docked(drone, mooring)
+    if drone.valid and drone.unit_number then
+        docked_drones()[drone.unit_number] = { drone = drone, mooring = mooring }
+    end
+end
+
+local function unwatch_docked(drone)
+    local docked = storage.drone_controller and storage.drone_controller.docked_drones
+
+    if docked and drone and drone.valid and drone.unit_number then
+        docked[drone.unit_number] = nil
+    end
+end
+
+local function release_docked_rejected()
+    if not storage.drone_controller then
+        return
+    end
+
+    -- Partidas de versiones anteriores: registrar una vez los drones que ya estaban acoplados
+    if not storage.drone_controller.docked_drones_seeded then
+        storage.drone_controller.docked_drones_seeded = true
+
+        for _, surface_buffer in pairs(storage.drone_controller.surfaces or {}) do
+            for _, drone in pairs(surface_buffer.drones or {}) do
+                local mooring = drone.valid and ep.get_entity_property(drone, "docked_mooring")
+
+                if mooring and mooring.valid then
+                    watch_docked(drone, mooring)
+                end
+            end
+        end
+    end
+
+    local docked = storage.drone_controller.docked_drones
+
+    if not docked then
+        return
+    end
+
+    for unit_number, entry in pairs(docked) do
+        local drone, mooring = entry.drone, entry.mooring
+
+        if drone.valid and mooring.valid and ep.get_entity_property(drone, "docked_mooring") == mooring then
+            release_held_items(mooring, drone, ep.get_entity_property(mooring, "proxy_containers"), true)
+        else
+            docked[unit_number] = nil
+        end
+    end
+end
+
 -- Shamelessly stolen from AAI Programmable Vehicles, because I couldn't be bothered doing it myself
 -- Begin steal mode
 local function vector_to_orientation_xy(x, y)
@@ -1095,6 +1164,7 @@ local function tick_drone(drone, game_tick)
             end
 
             release_held_items(old_docked_mooring, drone, proxy_containers)
+            unwatch_docked(drone)
 
             mh.set_docked_drone(old_docked_mooring, nil)
             mh.unset_request_reader(old_docked_mooring)
@@ -1113,6 +1183,7 @@ local function tick_drone(drone, game_tick)
         end
 
         release_held_items(state.docked_mooring, drone, proxy_containers, true)
+        watch_docked(drone, state.docked_mooring)
         ep.set_entity_property(drone, "docked_mooring", state.docked_mooring)
         ep.set_entity_property(drone, "docked_game_tick", game_tick)
         mh.set_docked_drone(state.docked_mooring, drone)
@@ -1266,6 +1337,7 @@ local tick_change_buffer_size = 0
 function drone_controller.tick(game_tick)
     if game_tick % pending_retry_interval == 0 then
         retry_pending_returns()
+        release_docked_rejected()
     end
 
     -- Declaring variables early *appears* to have a minor performance benefit.

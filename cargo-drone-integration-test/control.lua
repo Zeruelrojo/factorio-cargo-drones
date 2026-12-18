@@ -645,6 +645,65 @@ end
 scenarios.insertador_desde_ensambladora = stuck_hands_scenario(poles_from_assembler)
 scenarios.insertador_desde_banda = stuck_hands_scenario(poles_from_belt)
 
+-- Captura del Señor del 2026-12-18 con la 1.23.2: el dron sigue ACOPLADO esperando otros ítems,
+-- su ranura de munición ya está llena (200) y el insertador sostiene más munición, así que nunca
+-- toma lo que falta del cofre y el dron no se va. Se reproduce ese estado tal cual: cuando la
+-- ranura de cable (pila de 200) del dron acoplado se llena, se le pone cable en la mano al
+-- insertador y llega el hierro al cofre. Sin liberar la mano mientras el dron está acoplado, el
+-- insertador nunca toma el hierro y el dron no se va.
+scenarios.insertador_acoplado = {
+    setup = function(s)
+        game.forces.player.inserter_stack_size_bonus = 2
+        power(s, -26, 0)
+
+        local p, pc, pins = mooring_with_chest(s, "provider", -20, 0, true, { 0 }, { "fast-inserter" })
+
+        -- El hierro aún no está en el cofre (aunque las señales lo anuncian): el dron llena el cable y
+        -- se queda acoplado esperándolo, como en la captura.
+        pc[1].insert({ name = "copper-cable", count = 600 })
+        signals_combinator(s, { -19.5, -2.5 }, p, { ["copper-cable"] = 600, ["iron-plate"] = 100 })
+
+        local r, rc = mooring_with_chest(s, "requester", -5, 10, false)
+
+        signals_combinator(s, { -4.5, 7.5 }, r, { ["copper-cable"] = 200, ["iron-plate"] = 10 })
+        drone(s, -10, 5)
+
+        return { inserter = pins[1], chest = pc[1], req = rc, stuck_seen = 0, held_for = 0, injected = false }
+    end,
+    monitor = function(ctx, s)
+        local inserter = ctx.inserter
+        local target = inserter.drop_target and inserter.drop_target.proxy_target_entity
+        local inv = target and target.get_inventory(inserter.drop_target.proxy_target_inventory)
+
+        if not ctx.injected and inv and inv.get_item_count("copper-cable") >= 200 then
+            -- Estado de la captura: ranura llena y el insertador con más del mismo ítem en la mano.
+            -- Luego llega el hierro que falta al cofre.
+            inserter.held_stack.set_stack({ name = "copper-cable", count = 2 })
+            ctx.chest.insert({ name = "iron-plate", count = 100 })
+            ctx.injected = true
+        end
+
+        local held = inserter.held_stack
+
+        if held.valid_for_read and inv and not inv.can_insert(held) then
+            ctx.held_for = ctx.held_for + 1
+        else
+            ctx.held_for = 0
+        end
+
+        if ctx.held_for > 10 then
+            ctx.stuck_seen = ctx.stuck_seen + 1
+        end
+    end,
+    check = function(ctx)
+        local cable = chest_count(ctx.req, "copper-cable")
+        local iron = chest_count(ctx.req, "iron-plate")
+        local ok = ctx.injected and cable >= 200 and iron >= 10 and ctx.stuck_seen == 0
+
+        return ok, "cable=" .. cable .. " hierro=" .. iron .. " puesto_en_mano=" .. tostring(ctx.injected) .. " segundos_trabado=" .. ctx.stuck_seen
+    end,
+}
+
 -- Dron con el mismo canal que las amarras (A 3): entrega
 scenarios.dron_canal_igual = {
     setup = function(s)
@@ -1159,7 +1218,7 @@ scenarios.recarga_cambia_canal = {
 }
 
 local order = {
-    "sin_canal", "canal_igual", "canal_otro_valor", "canal_aislado", "canal_por_circuito", "insertador_trabado", "insertador_pila_3", "insertador_cofre_lleno", "insertador_desde_ensambladora", "insertador_desde_banda",
+    "sin_canal", "canal_igual", "canal_otro_valor", "canal_aislado", "canal_por_circuito", "insertador_trabado", "insertador_pila_3", "insertador_cofre_lleno", "insertador_desde_ensambladora", "insertador_desde_banda", "insertador_acoplado",
     "dron_canal_igual", "dron_canal_distinto", "dron_canal_ignora_sin_canal", "dron_sin_canal_atiende",
     "dron_reparto_por_canal", "dron_no_bloquea",
     "recarga_su_canal", "recarga_publica_sin_su_canal", "recarga_sin_canal_publica",
