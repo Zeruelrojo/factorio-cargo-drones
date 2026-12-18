@@ -704,6 +704,69 @@ scenarios.insertador_acoplado = {
     end,
 }
 
+-- Vía limpia (2026-12-18): un insertador rápido toma de un cofre y el dron se queda acoplado
+-- esperando el cobre. Sin límite de mano, al final toma 3 cuando al dron sólo le caben 1 o 2 y el
+-- resto se le queda en la mano (el respaldo de cada segundo lo regresaba por código: "aparece y
+-- desaparece"). Con la mano de uno en uno cerca del lleno, nunca toma de más. Se revisa cada tick y
+-- también que, ya ido el dron, el insertador recupere su tamaño de mano.
+scenarios.insertador_no_toma_de_mas = {
+    setup = function(s)
+        game.forces.player.inserter_stack_size_bonus = 2
+        power(s, -30, 6)
+
+        local p = build(s, "cargo-drone-mooring-constant-combinator-provider", { -19.5, 0.5 })
+        local chest = build(s, "steel-chest", { -22.5, -0.5 })
+
+        chest.insert({ name = "firearm-magazine", count = 2000 })
+
+        local inserter = build(s, "fast-inserter", { -21.5, -0.5 }, { direction = defines.direction.west })
+        local copper_chest = build(s, "steel-chest", { -19.5, -2.5 })
+
+        build(s, "inserter", { -19.5, -1.5 }, { direction = defines.direction.north })
+        signals_combinator(s, { -15.5, -2.5 }, p, { ["firearm-magazine"] = 5000, ["copper-plate"] = 200 })
+
+        local r, rc = mooring_with_chest(s, "requester", -5, 12, false)
+
+        signals_combinator(s, { -4.5, 9.5 }, r, { ["firearm-magazine"] = 150, ["copper-plate"] = 10 })
+        drone(s, -10, 6)
+
+        return { inserter = inserter, copper = copper_chest, req = rc, episodes = 0, rejected = false, fed = false, docked_at = nil }
+    end,
+    every_tick = function(ctx, tick)
+        local inserter = ctx.inserter
+        local drop_target = inserter.drop_target
+        local target = drop_target and drop_target.type == "proxy-container" and drop_target.proxy_target_entity
+        local inv = target and target.get_inventory(drop_target.proxy_target_inventory)
+
+        if inv and not ctx.docked_at then
+            ctx.docked_at = tick
+        end
+
+        local held = inserter.held_stack
+        local rejected = held.valid_for_read and inv ~= nil and not inv.can_insert(held)
+
+        if rejected and not ctx.rejected then
+            ctx.episodes = ctx.episodes + 1
+        end
+
+        ctx.rejected = rejected
+
+        -- El cobre llega 60 s después de acoplar: mientras, el dron llena sus cargadores hasta el tope
+        if ctx.docked_at and not ctx.fed and tick > ctx.docked_at + 3600 then
+            ctx.copper.insert({ name = "copper-plate", count = 200 })
+            ctx.fed = true
+        end
+    end,
+    check = function(ctx)
+        local ammo = chest_count(ctx.req, "firearm-magazine")
+        local copper = chest_count(ctx.req, "copper-plate")
+        local override = ctx.inserter.inserter_stack_size_override
+        local ok = ammo >= 150 and copper >= 10 and ctx.episodes == 0 and override == 0
+
+        return ok, "cargadores=" .. ammo .. " cobre=" .. copper .. " tomas_de_mas=" .. ctx.episodes .. " mano_restaurada=" .. tostring(override == 0)
+    end,
+}
+
 -- Dron con el mismo canal que las amarras (A 3): entrega
 scenarios.dron_canal_igual = {
     setup = function(s)
@@ -1218,7 +1281,7 @@ scenarios.recarga_cambia_canal = {
 }
 
 local order = {
-    "sin_canal", "canal_igual", "canal_otro_valor", "canal_aislado", "canal_por_circuito", "insertador_trabado", "insertador_pila_3", "insertador_cofre_lleno", "insertador_desde_ensambladora", "insertador_desde_banda", "insertador_acoplado",
+    "sin_canal", "canal_igual", "canal_otro_valor", "canal_aislado", "canal_por_circuito", "insertador_trabado", "insertador_pila_3", "insertador_cofre_lleno", "insertador_desde_ensambladora", "insertador_desde_banda", "insertador_acoplado", "insertador_no_toma_de_mas",
     "dron_canal_igual", "dron_canal_distinto", "dron_canal_ignora_sin_canal", "dron_sin_canal_atiende",
     "dron_reparto_por_canal", "dron_no_bloquea",
     "recarga_su_canal", "recarga_publica_sin_su_canal", "recarga_sin_canal_publica",
@@ -1244,6 +1307,16 @@ script.on_event(defines.events.on_tick, function(event)
 
             if not ok then
                 out("ERROR_SETUP", name, tostring(err))
+            end
+        end
+    end
+
+    if event.tick > SETUP_TICK and storage.ctx then
+        for _, name in ipairs(order) do
+            local ctx = storage.ctx[name]
+
+            if ctx and scenarios[name].every_tick then
+                scenarios[name].every_tick(ctx, event.tick)
             end
         end
     end

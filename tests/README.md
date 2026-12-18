@@ -31,6 +31,7 @@ Cada escenario vive en su propia superficie, con amarras, cofres, insertadores y
 | `insertador_desde_ensambladora` | Tres insertadores largos toman postes de la salida de una ensambladora; el siguiente viaje es por hierro y ninguno se queda trabado |
 | `insertador_desde_banda` | Igual, pero los insertadores toman los postes de una banda |
 | `insertador_acoplado` | Dron acoplado con la ranura de cable llena y el insertador con más cable en la mano: se libera y el dron recibe el hierro que esperaba |
+| `insertador_no_toma_de_mas` | Insertador rápido toma de un cofre y el dron se queda acoplado esperando cobre: revisado cada tick, nunca toma más cargadores de los que caben y al irse el dron recupera su tamaño de mano |
 | `dron_canal_igual` | Amarras A 3 y dron A 3: se entrega |
 | `dron_canal_distinto` | Amarras A 3 y el único dron en A 4: no se entrega |
 | `dron_canal_ignora_sin_canal` | Amarras sin canal y el único dron en A 3: no se entrega |
@@ -82,3 +83,9 @@ podía devolver a un cofre. `insertador_pila_3` e `insertador_cofre_lleno` pasan
 
 Mano con algo que el dron acoplado ya no acepta (1.23.3, segundo reporte con captura): 33/33. Con la 1.23.2
 falla `insertador_acoplado` (192 s trabado, el dron no se va), porque sólo se liberaba al acoplar y al desacoplar.
+
+Vía limpia (1.23.4, rama `contrib/limit-hands-near-full`): 34/34. Con la 1.23.3 falla
+`insertador_no_toma_de_mas` (1 toma de más: el insertador lleva 3 cuando al dron le caben 1 o 2 y el respaldo
+lo regresa por código). Sondeo de 28 variantes (cofre, ensambladora y banda; 1 o 3 insertadores normales,
+rápidos o de carga masiva): sin límite hubo tomas de más sólo desde cofre (1 por insertador, sin ciclo); con
+límite, 0 con un insertador y 1 con tres (carrera por el último lugar, la cubre el respaldo).
